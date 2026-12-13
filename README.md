@@ -16,15 +16,19 @@ engine. It has no dependencies, so any host can use it.
   and `#fragment` references.
 - ASCII tabs and newlines are dropped, and leading and trailing C0 controls and
   spaces are removed, as the URL Standard requires.
-- Not implemented yet: IDNA conversion, so hosts must be ASCII; the setters of
-  the `URL` interface; the domain to ASCII conversion; percent-encoding after a
-  legacy encoding; `file:` host rules; full opaque path behavior.
+- A special scheme decodes percent escapes in the host and converts a
+  non-ASCII name with IDNA, so `http://\u{4f60}\u{597d}\u{4f60}\u{597d}`
+  becomes `http://xn--6qqa088eba/`.
+- Not implemented yet: the setters of the `URL` interface; a public domain to
+  ASCII entry point; percent-encoding after a legacy encoding; `file:` host
+  rules; full opaque path behavior.
+- The one dependency is the `idna` crate.
 
 The suite is `url/` of the Web Platform Tests: 1,366 cases in
 `urltestdata.json` (987), `setters_tests.json` (284), `toascii.json` (87) and
 `percent-encoding.json` (8). The case files are copied unchanged from WPT
 revision `3d7a5a5` into `tests/url`, and they stay read-only. `cargo test` runs
-the constructor cases from that copy: 471 pass, and the 516 known failures are
+the constructor cases from that copy: 584 pass, and the 403 known failures are
 listed in `tests/url/known-failures.txt`. The other three files are counted and
 skipped until their feature exists. The Zip workspace runs the same suite
 through `zip-wpt-url`.
@@ -40,40 +44,39 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 116 | 166 | 0.70x |
-| absolute URLs (641) | 87 | 124 | 0.70x |
-| relative references (346) | 167 | 224 | 0.75x |
-| long path | 958 | 1,625 | 0.59x |
-| many query parameters | 458 | 458 | 1.00x |
-| percent escapes | 875 | 916 | 0.96x |
+| WPT cases (987) | 133 | 161 | 0.82x |
+| absolute URLs (641) | 100 | 123 | 0.82x |
+| relative references (346) | 189 | 220 | 0.86x |
+| long path | 1,000 | 1,458 | 0.69x |
+| many query parameters | 458 | 416 | 1.10x |
+| percent escapes | 875 | 833 | 1.05x |
 
 Memory kept, after parsing every case and keeping the URLs alive:
 
 | Workload | whatwg kept/case | servo kept/case |
 |---|---:|---:|
-| WPT cases (987) | 106 B | 111 B |
-| relative references (346) | 82 B | 152 B |
+| WPT cases (987) | 103 B | 111 B |
+| relative references (346) | 80 B | 152 B |
 
 The cost of each operation on the 633 URLs that both parsers accept:
 
 | Operation | whatwg ns | servo ns | ours / servo |
 |---|---:|---:|---:|
-| scheme | 1.2 | 0.8 | 1.54 |
-| host | 1.5 | 1.6 | 0.93 |
-| path | 1.8 | 2.0 | 0.89 |
-| query | 1.5 | 1.7 | 0.87 |
-| href | 0.6 | 0.6 | 1.05 |
-| join | 79.1 | 104.9 | 0.75 |
+| scheme | 1.2 | 0.8 | 1.47 |
+| host | 1.6 | 1.7 | 0.94 |
+| path | 1.8 | 2.0 | 0.91 |
+| query | 1.6 | 1.7 | 0.91 |
+| href | 0.6 | 0.6 | 0.99 |
+| join | 83.4 | 108.4 | 0.77 |
 
-Allocator calls per case: 1.33 here, 2.39 for servo. A URL keeps one string
+Allocator calls per case: 1.52 here, 2.39 for servo. A URL keeps one string
 and 32-bit spans into it, so a parse allocates once. A join builds its string
 directly, without a merged copy.
 
 This crate is first or level on every speed row, on all operations except
 `scheme`, on memory and on allocations. The two single-case shapes vary by
 about ten percent between runs; treat their rows as level. The `scheme` read is
-0.4 ns slower. Servo also does IDNA work that this crate does not do, so the
-comparison does not count that work.
+0.4 ns slower. Both parsers convert a non-ASCII host with IDNA.
 
 Run it yourself:
 

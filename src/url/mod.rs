@@ -5,8 +5,9 @@
 //! base URL. Dot segments are removed, percent escapes are normalized to
 //! uppercase and bytes that a component does not allow are percent-encoded.
 //!
-//! Not implemented yet: IDNA conversion, so hosts must be ASCII; `file:` host
-//! rules; and full opaque path behavior beyond simple merging.
+//! Special schemes convert a non-ASCII host with IDNA. Not implemented yet:
+//! `file:` host rules; non-ASCII hosts for other schemes; and full opaque path
+//! behavior beyond simple merging.
 
 mod authority;
 mod path;
@@ -211,7 +212,7 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
         let split = authority_and_path
             .find('/')
             .unwrap_or(authority_and_path.len());
-        let parsed = parse_authority(&authority_and_path[..split])?;
+        let parsed = parse_authority(&authority_and_path[..split], special)?;
         text.push_str("//");
         if let Some(user) = parsed.username {
             let start = text.len();

@@ -439,7 +439,7 @@ fn main() {
          best pass on a quiet machine."
     );
     println!("Failures count as work: both parsers run every case.");
-    println!("The servo parser does IDNA work that this crate does not do yet.");
+    println!("Both parsers convert a non-ASCII host with IDNA.");
 
     let mode = std::env::args().nth(1);
     let start = Instant::now();

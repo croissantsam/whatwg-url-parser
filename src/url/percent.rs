@@ -1,5 +1,7 @@
 //! Percent-encoding normalization and component encoding.
 
+use std::borrow::Cow;
+
 /// The URL component that is being encoded.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Set {
@@ -11,6 +13,31 @@ pub(super) enum Set {
     Fragment,
     /// Userinfo, before the `@` marker.
     Userinfo,
+}
+
+/// Decodes percent escapes, as the host parser does before IDNA.
+///
+/// Invalid escapes stay as they are, and invalid UTF-8 becomes the
+/// replacement character.
+pub(super) fn decode(input: &str) -> Cow<'_, str> {
+    if !input.contains('%') {
+        return Cow::Borrowed(input);
+    }
+    let bytes = input.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if let Some(value) = hex_pair(bytes, index + 1) {
+                output.push(value);
+                index += 3;
+                continue;
+            }
+        }
+        output.push(bytes[index]);
+        index += 1;
+    }
+    Cow::Owned(String::from_utf8_lossy(&output).into_owned())
 }
 
 /// The action that the encoder takes for one byte.
@@ -207,12 +234,20 @@ fn push_escape(output: &mut String, byte: u8) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Set, encode_into};
+    use super::{Set, decode, encode_into};
 
     fn encode(input: &str, set: Set) -> String {
         let mut output = String::new();
         encode_into(&mut output, input, set);
         output
+    }
+
+    #[test]
+    fn decodes_percent_escapes() {
+        assert_eq!(decode("%E4%BD%A0"), "\u{4f60}");
+        assert_eq!(decode("100%"), "100%");
+        assert_eq!(decode("%FF"), "\u{FFFD}");
+        assert_eq!(decode("plain"), "plain");
     }
 
     #[test]

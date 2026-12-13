@@ -1,15 +1,24 @@
 //! Authority parsing: userinfo, host and port.
 
-/// A parsed URL authority, borrowed from the input.
+use super::percent;
+use std::borrow::Cow;
+
+/// A parsed URL authority, borrowed from the input when it needs no change.
 pub(super) struct Authority<'a> {
     pub(super) username: Option<&'a str>,
     pub(super) password: Option<&'a str>,
-    pub(super) host: &'a str,
+    pub(super) host: Cow<'a, str>,
     pub(super) port: Option<u16>,
 }
 
 /// Parses `userinfo@host:port`. The caller encodes the components.
-pub(super) fn parse_authority(authority: &str) -> Result<Authority<'_>, super::UrlError> {
+///
+/// For a special scheme the host is an internationalized domain: percent
+/// escapes are decoded and the name goes through IDNA. Other hosts stay ASCII.
+pub(super) fn parse_authority(
+    authority: &str,
+    special: bool,
+) -> Result<Authority<'_>, super::UrlError> {
     let (userinfo, host_and_port) = match authority.rsplit_once('@') {
         Some((userinfo, host)) => (Some(userinfo), host),
         None => (None, authority),
@@ -39,15 +48,16 @@ pub(super) fn parse_authority(authority: &str) -> Result<Authority<'_>, super::U
                     .ok_or(super::UrlError::InvalidHost)?,
             )
         };
-        (host, port)
+        validate_ipv6(host)?;
+        (Cow::Borrowed(host), port)
     } else {
-        match host_and_port.rsplit_once(':') {
+        let (host, port) = match host_and_port.rsplit_once(':') {
             Some((host, port)) => (host, Some(port)),
             None => (host_and_port, None),
-        }
+        };
+        (parse_host(host, special)?, port)
     };
 
-    validate_host(host)?;
     let port = match port {
         Some(value) => Some(
             value
@@ -64,29 +74,108 @@ pub(super) fn parse_authority(authority: &str) -> Result<Authority<'_>, super::U
     })
 }
 
-/// Rejects hosts that are empty, bracketed but malformed, or not ASCII.
-fn validate_host(host: &str) -> Result<(), super::UrlError> {
-    if host.is_empty() {
-        return Err(super::UrlError::InvalidHost);
+/// Returns the ASCII form of a host.
+///
+/// A special scheme uses the URL Standard's domain to ASCII, which decodes
+/// percent escapes and applies IDNA. A bracketed host is an IPv6 address, and
+/// any other host must already be ASCII.
+fn parse_host(host: &str, special: bool) -> Result<Cow<'_, str>, super::UrlError> {
+    if host.starts_with('[') {
+        validate_ipv6(host)?;
+        return Ok(Cow::Borrowed(host));
     }
-    if let Some(inner) = host.strip_prefix('[') {
-        let Some(inner) = inner.strip_suffix(']') else {
-            return Err(super::UrlError::InvalidHost);
-        };
-        if inner.is_empty()
-            || !inner.chars().all(|character| {
-                character.is_ascii_hexdigit() || character == ':' || character == '.'
-            })
-        {
-            return Err(super::UrlError::InvalidHost);
+    if !special {
+        validate_ascii_host(host, false)?;
+        return Ok(Cow::Borrowed(host));
+    }
+
+    let decoded = percent::decode(host);
+    let text = decoded.as_ref();
+    if text.is_ascii() {
+        // An ASCII name is lowercased, not passed to IDNA. The suite expects
+        // an existing `xn--` label to stay as it is, even when its punycode is
+        // not valid.
+        validate_ascii_host(text, true)?;
+        reject_non_ipv4_number(text)?;
+        if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            return Ok(Cow::Owned(text.to_ascii_lowercase()));
         }
+        return Ok(decoded);
+    }
+
+    let ascii = idna::domain_to_ascii_cow(text.as_bytes(), idna::AsciiDenyList::URL)
+        .map_err(|_| super::UrlError::InvalidHost)?;
+    let ascii = ascii.as_ref();
+    validate_ascii_host(ascii, true)?;
+    reject_non_ipv4_number(ascii)?;
+    Ok(Cow::Owned(ascii.to_owned()))
+}
+
+/// Rejects a host whose last label is a number but which is not an IPv4
+/// address. The URL Standard parses such a host as IPv4, and this crate does
+/// not parse the shorthand forms.
+fn reject_non_ipv4_number(host: &str) -> Result<(), super::UrlError> {
+    let last = host.rsplit('.').next().unwrap_or("");
+    let numeric = !last.is_empty()
+        && (last.bytes().all(|byte| byte.is_ascii_digit())
+            || (last.len() > 2
+                && last[..2].eq_ignore_ascii_case("0x")
+                && last[2..].bytes().all(|byte| byte.is_ascii_hexdigit())));
+    if !numeric || is_ipv4(host) {
         return Ok(());
     }
-    if !host.is_ascii()
-        || host.chars().any(|character| {
-            character.is_control()
-                || matches!(character, '/' | '?' | '#' | '\\' | '@' | '[' | ']' | ':')
-        })
+    Err(super::UrlError::InvalidHost)
+}
+
+/// Returns `true` for a dotted quad of four decimal parts, each 0 to 255.
+fn is_ipv4(host: &str) -> bool {
+    let mut parts = 0;
+    for part in host.split('.') {
+        parts += 1;
+        if part.is_empty() || (part.len() > 1 && part.starts_with('0')) {
+            return false;
+        }
+        match part.parse::<u16>() {
+            Ok(value) if value <= 255 => {}
+            _ => return false,
+        }
+    }
+    parts == 4
+}
+
+/// Rejects an empty or non-ASCII host, or one with a forbidden character.
+///
+/// A domain also rejects `%`, which a mapped escape can leave behind.
+fn validate_ascii_host(host: &str, domain: bool) -> Result<(), super::UrlError> {
+    if host.is_empty() || !host.is_ascii() {
+        return Err(super::UrlError::InvalidHost);
+    }
+    if host.chars().any(|character| {
+        character <= ' '
+            || character == '\u{7f}'
+            || matches!(
+                character,
+                '/' | ':' | '<' | '>' | '?' | '@' | '[' | '\\' | ']' | '^' | '|'
+            )
+            || (domain && character == '%')
+    }) {
+        return Err(super::UrlError::InvalidHost);
+    }
+    Ok(())
+}
+
+/// Accepts a bracketed IPv6 address with hex digits, colons and dots.
+fn validate_ipv6(host: &str) -> Result<(), super::UrlError> {
+    let Some(inner) = host.strip_prefix('[') else {
+        return Err(super::UrlError::InvalidHost);
+    };
+    let Some(inner) = inner.strip_suffix(']') else {
+        return Err(super::UrlError::InvalidHost);
+    };
+    if inner.is_empty()
+        || !inner
+            .chars()
+            .all(|character| character.is_ascii_hexdigit() || character == ':' || character == '.')
     {
         return Err(super::UrlError::InvalidHost);
     }
@@ -112,18 +201,29 @@ mod tests {
 
     #[test]
     fn parses_userinfo_and_port() {
-        let parsed = parse_authority("User:Pass@Example.COM:8080").unwrap();
+        let parsed = parse_authority("User:Pass@Example.COM:8080", true).unwrap();
         assert_eq!(parsed.username, Some("User"));
         assert_eq!(parsed.password, Some("Pass"));
-        assert_eq!(parsed.host, "Example.COM");
+        assert_eq!(parsed.host.as_ref(), "example.com");
         assert_eq!(parsed.port, Some(8080));
     }
 
     #[test]
     fn keeps_userinfo_unescaped() {
-        let parsed = parse_authority("user name:pa@ss@example.test").unwrap();
+        let parsed = parse_authority("user name:pa@ss@example.test", true).unwrap();
         assert_eq!(parsed.username, Some("user name"));
         assert_eq!(parsed.password, Some("pa@ss"));
+    }
+
+    #[test]
+    fn converts_a_non_ascii_host_for_a_special_scheme() {
+        let parsed = parse_authority("\u{4f60}\u{597d}\u{4f60}\u{597d}", true).unwrap();
+        assert_eq!(parsed.host.as_ref(), "xn--6qqa088eba");
+    }
+
+    #[test]
+    fn keeps_a_non_ascii_host_for_another_scheme_ascii_only() {
+        assert!(parse_authority("\u{4f60}\u{597d}", false).is_err());
     }
 
     #[test]

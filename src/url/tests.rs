@@ -47,6 +47,49 @@ fn supports_ipv6_hosts() {
 }
 
 #[test]
+fn converts_non_ascii_hosts_to_punycode() {
+    let url = parsed("http://\u{4f60}\u{597d}\u{4f60}\u{597d}");
+    assert_eq!(url.host(), Some("xn--6qqa088eba"));
+    assert_eq!(url.as_str(), "http://xn--6qqa088eba/");
+}
+
+#[test]
+fn decodes_percent_escapes_in_the_host_before_idna() {
+    let url = parsed("http://%E4%BD%A0%E5%A5%BD%E4%BD%A0%E5%A5%BD");
+    assert_eq!(url.host(), Some("xn--6qqa088eba"));
+    assert_eq!(url.as_str(), "http://xn--6qqa088eba/");
+}
+
+#[test]
+fn keeps_ascii_punycode_hosts() {
+    assert_eq!(
+        parsed("http://a.b.c.XN--pokxncvks").host(),
+        Some("a.b.c.xn--pokxncvks")
+    );
+    assert_eq!(
+        parsed("http://10.0.0.xN--pokxncvks").host(),
+        Some("10.0.0.xn--pokxncvks")
+    );
+}
+
+#[test]
+fn rejects_a_host_with_a_forbidden_character_after_idna() {
+    assert_eq!(
+        Url::parse("http://\u{ff05}\u{ff14}\u{ff11}.com"),
+        Err(UrlError::InvalidHost)
+    );
+}
+
+#[test]
+fn rejects_a_numeric_last_label_that_is_not_an_ipv4_address() {
+    assert_eq!(
+        Url::parse("http://\u{1f4a9}.123/"),
+        Err(UrlError::InvalidHost)
+    );
+    assert_eq!(parsed("http://127.0.0.1/").host(), Some("127.0.0.1"));
+}
+
+#[test]
 fn removes_dot_segments_in_absolute_urls() {
     assert_eq!(
         parsed("https://example.test/a/./b/../c").as_str(),
