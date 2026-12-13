@@ -11,15 +11,15 @@
 //! # Suite
 //!
 //! The suite is `url/` of the Web Platform Tests, run by `zip-wpt-url` in the
-//! Zip workspace. `urltestdata.json` runs today. The setters, the domain to
-//! ASCII conversion and the percent-encoding after an encoding are recorded as
-//! skipped until they exist.
+//! Zip workspace. `urltestdata.json` and `toascii.json` run today. The setters
+//! and the percent-encoding after an encoding are recorded as skipped until
+//! they exist.
 //!
-//! Not implemented yet: IDNA conversion, so hosts must be ASCII; `file:` host
-//! rules; and full opaque path behavior beyond simple merging.
+//! Not implemented yet: `file:` host rules and full opaque path behavior
+//! beyond simple merging.
 
 #![forbid(unsafe_code)]
 
 mod url;
 
-pub use url::{Url, UrlError};
+pub use url::{Url, UrlError, domain_to_ascii};

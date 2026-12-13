@@ -17,12 +17,14 @@ use whatwg_url_parser::Url;
 const URL_TEST_DATA: &str = include_str!("url/urltestdata.json");
 /// The setters cases, which are not run yet.
 const SETTERS_DATA: &str = include_str!("url/setters_tests.json");
-/// The domain to ASCII cases, which are not run yet.
+/// The domain to ASCII cases.
 const TOASCII_DATA: &str = include_str!("url/toascii.json");
 /// The percent-encoding cases, which are not run yet.
 const PERCENT_DATA: &str = include_str!("url/percent-encoding.json");
 /// The recorded failing case indices.
 const KNOWN_FAILURES: &str = include_str!("url/known-failures.txt");
+/// The recorded failing domain to ASCII case indices.
+const KNOWN_TOASCII_FAILURES: &str = include_str!("url/known-failures-toascii.txt");
 /// The upstream commit the copied data comes from.
 const WPT_REVISION: &str = include_str!("url/WPT-REVISION");
 
@@ -86,10 +88,65 @@ fn constructor_cases_match_the_recorded_failures() {
 }
 
 #[test]
+fn toascii_cases_match_the_recorded_failures() {
+    let json = parse(TOASCII_DATA).expect("the copied toascii.json is valid JSON");
+    let expected = known_indices(KNOWN_TOASCII_FAILURES);
+    let mut cases = 0;
+    let mut failing = Vec::new();
+    for (index, entry) in json.as_array().iter().enumerate() {
+        let Json::Object(_) = entry else {
+            continue;
+        };
+        cases += 1;
+        if let Some(detail) = check_toascii_case(entry) {
+            failing.push((index, detail));
+        }
+    }
+    let actual: BTreeSet<usize> = failing.iter().map(|(index, _)| *index).collect();
+    let mut message = String::new();
+    for index in actual.difference(&expected) {
+        if let Some((_, detail)) = failing.iter().find(|(position, _)| position == index) {
+            message.push_str(&format!("\nnew failure, case {index}: {detail}"));
+        }
+    }
+    for index in expected.difference(&actual) {
+        message.push_str(&format!(
+            "\nunexpected pass, case {index}: remove it from known-failures-toascii.txt"
+        ));
+    }
+    assert!(message.is_empty(), "{message}");
+    assert_eq!(cases, TOASCII_CASES, "the copied data has a new case count");
+    assert_eq!(
+        actual.len(),
+        KNOWN_TOASCII_FAILURES
+            .lines()
+            .filter(|line| {
+                let line = line.trim();
+                !line.is_empty() && !line.starts_with('#')
+            })
+            .count()
+    );
+}
+
+/// Returns the first difference of one domain to ASCII case.
+fn check_toascii_case(entry: &Json) -> Option<String> {
+    let input = entry.get("input").and_then(Json::as_str)?;
+    let expected = entry.get("output")?;
+    match (whatwg_url_parser::domain_to_ascii(input), expected) {
+        (Ok(value), Json::String(text)) if value == *text => None,
+        (Err(_), Json::Null) => None,
+        (Ok(value), Json::String(text)) => {
+            Some(format!("input `{input}`: expected `{text}` got `{value}`"))
+        }
+        (Ok(value), _) => Some(format!("input `{input}`: expected failure, got `{value}`")),
+        (Err(error), _) => Some(format!("input `{input}`: unexpected error: {error}")),
+    }
+}
+
+#[test]
 fn the_skipped_files_keep_their_case_counts() {
     for (name, text, expected) in [
         ("setters_tests.json", SETTERS_DATA, SETTERS_CASES),
-        ("toascii.json", TOASCII_DATA, TOASCII_CASES),
         ("percent-encoding.json", PERCENT_DATA, PERCENT_CASES),
     ] {
         let json = parse(text).unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -99,8 +156,13 @@ fn the_skipped_files_keep_their_case_counts() {
 
 /// Reads the recorded failing case indices.
 fn known_failures() -> BTreeSet<usize> {
+    known_indices(KNOWN_FAILURES)
+}
+
+/// Reads the indices of a known-failure file.
+fn known_indices(text: &str) -> BTreeSet<usize> {
     let mut indices = BTreeSet::new();
-    for line in KNOWN_FAILURES.lines() {
+    for line in text.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;

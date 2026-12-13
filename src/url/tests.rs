@@ -1,6 +1,6 @@
 //! Unit tests for URL parsing, normalization and resolution.
 
-use super::{Url, UrlError};
+use super::{Url, UrlError, domain_to_ascii};
 
 fn parsed(input: &str) -> Url {
     Url::parse(input).expect("test URL should parse")
@@ -44,6 +44,22 @@ fn supports_ipv6_hosts() {
     let url = parsed("http://[2001:DB8::1]:80/path");
     assert_eq!(url.host(), Some("[2001:db8::1]"));
     assert_eq!(url.port(), None);
+}
+
+#[test]
+fn converts_a_domain_to_ascii() {
+    assert_eq!(
+        domain_to_ascii("\u{4f60}\u{597d}\u{4f60}\u{597d}"),
+        Ok("xn--6qqa088eba".to_owned())
+    );
+    assert_eq!(
+        domain_to_ascii("B\u{fc}cher.de"),
+        Ok("xn--bcher-kva.de".to_owned())
+    );
+    assert_eq!(domain_to_ascii("gOoGle.com"), Ok("google.com".to_owned()));
+    assert_eq!(domain_to_ascii("xn--a"), Ok("xn--a".to_owned()));
+    assert_eq!(domain_to_ascii("xn--a.\u{df}"), Err(UrlError::InvalidHost));
+    assert_eq!(domain_to_ascii(""), Err(UrlError::InvalidHost));
 }
 
 #[test]

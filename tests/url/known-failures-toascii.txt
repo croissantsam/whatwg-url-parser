@@ -1,0 +1,2 @@
+# Domain to ASCII cases known to fail, by zero-based index in toascii.json.
+# Remove an index when the case starts to pass.

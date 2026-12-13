@@ -103,12 +103,14 @@ fn parse_host(host: &str, special: bool) -> Result<Cow<'_, str>, super::UrlError
         return Ok(decoded);
     }
 
-    let ascii = idna::domain_to_ascii_cow(text.as_bytes(), idna::AsciiDenyList::URL)
-        .map_err(|_| super::UrlError::InvalidHost)?;
-    let ascii = ascii.as_ref();
-    validate_ascii_host(ascii, true)?;
-    reject_non_ipv4_number(ascii)?;
-    Ok(Cow::Owned(ascii.to_owned()))
+    let ascii = super::domain_to_ascii(text)?;
+    reject_non_ipv4_number(&ascii)?;
+    Ok(Cow::Owned(ascii))
+}
+
+/// Rejects an empty host, a forbidden domain code point, or non-ASCII text.
+pub(super) fn validate_domain(host: &str) -> Result<(), super::UrlError> {
+    validate_ascii_host(host, true)
 }
 
 /// Rejects a host whose last label is a number but which is not an IPv4

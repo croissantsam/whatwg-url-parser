@@ -42,6 +42,9 @@ Everything else is private to the crate.
   dropped, even inside a component.
 - The scheme is lowercase. A special-scheme host is lowercased, percent
   escapes in it are decoded, and a non-ASCII name goes through IDNA.
+- `domain_to_ascii` is public. An ASCII name is lowercased without IDNA, so an
+  existing `xn--` label stays as it is; a non-ASCII name goes through UTS 46
+  with the URL deny list.
 - A port equal to the scheme default is dropped. A non-default port stays.
 - Dot segments are removed, and empty segments stay, so `/a//b` keeps its
   double slash.
@@ -65,16 +68,17 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 - `url/resources/urltestdata.json`: the URL constructor cases. 987 cases.
 - `url/resources/setters_tests.json`: the `URL` setters. 284 cases, skipped
   until the setters exist.
-- `url/resources/toascii.json`: the domain to ASCII conversion. 87 cases,
-  skipped until the brick exposes that entry point.
+- `url/resources/toascii.json`: the domain to ASCII conversion. 87 cases, all
+  pass through the public `domain_to_ascii`.
 - `url/resources/percent-encoding.json`: encoding after a legacy encoding. 8
   cases, skipped until the encoders exist.
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 403 of 987 today. A new failure fails the test, and so does
-a listed case that starts to pass; remove the entry and raise the count in this
-file and in the README. The Zip workspace keeps its own record in
+every known failure: 403 of 987 today. The domain to ASCII cases have their own
+list, `tests/url/known-failures-toascii.txt`, which is empty today. A new
+failure fails the test, and so does a listed case that starts to pass; remove the
+entry and raise the count in this file and in the README. The Zip workspace keeps its own record in
 `tests/zip-expectations/wpt.url.expectations`.
 
 ## Dependencies

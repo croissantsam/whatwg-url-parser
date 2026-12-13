@@ -19,9 +19,10 @@ engine. It has no dependencies, so any host can use it.
 - A special scheme decodes percent escapes in the host and converts a
   non-ASCII name with IDNA, so `http://\u{4f60}\u{597d}\u{4f60}\u{597d}`
   becomes `http://xn--6qqa088eba/`.
-- Not implemented yet: the setters of the `URL` interface; a public domain to
-  ASCII entry point; percent-encoding after a legacy encoding; `file:` host
-  rules; full opaque path behavior.
+- `domain_to_ascii` is public. It lowercases an ASCII name, and converts a
+  non-ASCII name with IDNA.
+- Not implemented yet: the setters of the `URL` interface; percent-encoding
+  after a legacy encoding; `file:` host rules; full opaque path behavior.
 - The one dependency is the `idna` crate.
 
 The suite is `url/` of the Web Platform Tests: 1,366 cases in
@@ -29,7 +30,8 @@ The suite is `url/` of the Web Platform Tests: 1,366 cases in
 `percent-encoding.json` (8). The case files are copied unchanged from WPT
 revision `3d7a5a5` into `tests/url`, and they stay read-only. `cargo test` runs
 the constructor cases from that copy: 584 pass, and the 403 known failures are
-listed in `tests/url/known-failures.txt`. The other three files are counted and
+listed in `tests/url/known-failures.txt`. It also runs the domain to ASCII cases
+through `domain_to_ascii`: all 87 pass. The other two files are counted and
 skipped until their feature exists. The Zip workspace runs the same suite
 through `zip-wpt-url`.
 

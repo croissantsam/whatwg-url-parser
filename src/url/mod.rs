@@ -178,6 +178,34 @@ impl fmt::Display for Url {
     }
 }
 
+/// Converts a domain name to ASCII, as the URL Standard's domain to ASCII.
+///
+/// Percent escapes are not decoded here: the host parser does that first. An
+/// ASCII name is lowercased without IDNA, so an existing `xn--` label stays as
+/// it is. A non-ASCII name goes through UTS 46 with the URL deny list.
+///
+/// # Errors
+///
+/// Returns [`UrlError::InvalidHost`] when the name is empty, contains a
+/// forbidden domain code point, or IDNA rejects it.
+pub fn domain_to_ascii(input: &str) -> Result<String, UrlError> {
+    if input.is_empty() {
+        return Err(UrlError::InvalidHost);
+    }
+    if input.is_ascii() {
+        authority::validate_domain(input)?;
+        if input.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            return Ok(input.to_ascii_lowercase());
+        }
+        return Ok(input.to_owned());
+    }
+    let ascii = idna::domain_to_ascii_cow(input.as_bytes(), idna::AsciiDenyList::URL)
+        .map_err(|_| UrlError::InvalidHost)?;
+    let ascii = ascii.as_ref();
+    authority::validate_domain(ascii)?;
+    Ok(ascii.to_owned())
+}
+
 /// Parses an already trimmed and validated absolute URL.
 pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
     let (before_fragment, fragment) = split_once_optional(input, '#');
