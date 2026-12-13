@@ -146,8 +146,7 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 
-The unit tests cover parsing, normalization, resolution and the preprocessing
-rules. `bench/` is a separate workspace that compares speed and allocations
+`bench/` is a separate workspace that compares speed and allocations
 with the servo `url` crate; it is not part of a release build.
 
 `tests/wpt_url.rs` runs the copied constructor, setter and domain to ASCII

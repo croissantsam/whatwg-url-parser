@@ -38,7 +38,6 @@ Everything else is private to the crate.
 | `src/url/percent.rs` | Percent-encoding normalization by component |
 | `src/url/relative.rs` | Resolution of a reference against a base |
 | `src/url/setters.rs` | The setters of the `URL` interface |
-| `src/url/tests.rs` | Unit tests |
 
 ## Invariants
 
