@@ -102,5 +102,16 @@ uploading it:
 cargo publish --dry-run
 ```
 
-A published version never changes. Raise `version` and publish again. Keep the
-public API stable between releases.
+Publishing runs in CI, the same way as `html5lib-parser`:
+
+- A push on `main` runs the Rust job, then `auto-release`. It takes the next
+  patch version from crates.io, writes it in `Cargo.toml`, commits
+  `release: vX.Y.Z`, tags it, publishes the crate and creates the GitHub
+  release. The first release keeps the declared version, so it makes no commit.
+- A version tag pushed by hand runs `release.yml`: it checks that the tag and
+  `Cargo.toml` agree, runs the checks, then publishes and creates the release.
+- Both need the `CARGO_REGISTRY_TOKEN` secret of the repository. Without it,
+  the job stops with a message that says so.
+
+A published version never changes. Raise `version` by hand to choose a version
+the registry does not have, and keep the public API stable between releases.

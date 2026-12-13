@@ -60,6 +60,14 @@ rules. `tests/wpt_url.rs` runs the copied constructor cases against
 listed case that starts to pass. Remove an entry when the parser passes it, and
 raise the count in this file.
 
+## Releases
+
+Every commit on `main` runs the checks and the URL cases, then takes the next
+patch version from crates.io, commits `release: vX.Y.Z`, tags it, publishes the
+crate and creates the GitHub release. A version tag pushed by hand runs the same
+checks and publishes through `release.yml`. Both need the
+`CARGO_REGISTRY_TOKEN` secret of the repository.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
