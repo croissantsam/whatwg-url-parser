@@ -80,6 +80,39 @@ file and in the README. The Zip workspace keeps its own record in
 None. Never depend on `zip-dom`, `zip-engine`, `zip-ffi` or shell code. A brick
 may depend on another published brick, never on the engine.
 
+## The benchmark
+
+`bench/` is a separate Cargo workspace. It runs the copied constructor cases
+through this crate and through the `url` crate (servo), in a release build. It
+is not a workspace member, and the package never carries it.
+
+The four reports are the same as the HTML brick: speed, memory, operations and
+allocations.
+
+- The default mode reports nanoseconds per case and cases per second on the
+  suite, its two halves and three shapes.
+- `mem` reports the bytes kept and the peak, for every workload, from the
+  counting allocator.
+- `parts` reports the cost of `scheme`, `host`, `path`, `query`, `href` and
+  `join` on the URLs that both parsers accept.
+- `allocs` reports the allocator calls per case.
+- Both parsers do the same work: parse the base, then resolve the input. A
+  failing case is work; do not filter it out.
+- The speed is the best pass of a one second run, like the HTML brick. Keep the
+  shape when you change the harness, so the numbers compare.
+- The `url` crate does IDNA work that this crate does not do yet. Say so when
+  you quote the speed.
+
+```sh
+cd bench
+cargo run --release
+cargo run --release mem
+cargo run --release parts
+cargo run --release allocs
+cargo fmt --check
+cargo clippy --release -- -D warnings
+```
+
 ## Tests
 
 ```sh

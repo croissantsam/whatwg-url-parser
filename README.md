@@ -29,6 +29,62 @@ listed in `tests/url/known-failures.txt`. The other three files are counted and
 skipped until their feature exists. The Zip workspace runs the same suite
 through `zip-wpt-url`.
 
+## Performance
+
+`bench/` compares this parser with the `url` crate (servo), the main Rust
+implementation of the same standard. Both parsers do the same work: parse the
+base, then resolve the input. Failures count as work. Measured on one Apple M4,
+release build, best pass of a one second run.
+
+Speed over the suite and three shapes:
+
+| Workload | whatwg ns/case | servo ns/case | servo vs ours |
+|---|---:|---:|---:|
+| WPT cases (987) | 207 | 176 | 1.17x |
+| absolute URLs (641) | 155 | 136 | 1.14x |
+| relative references (346) | 302 | 244 | 1.24x |
+| long path | 3,500 | 1,625 | 2.15x |
+| many query parameters | 1,208 | 458 | 2.64x |
+| percent escapes | 1,625 | 958 | 1.70x |
+
+Memory kept, after parsing every case and keeping the URLs alive:
+
+| Workload | whatwg kept/case | servo kept/case |
+|---|---:|---:|
+| WPT cases (987) | 194 B | 111 B |
+| relative references (346) | 141 B | 152 B |
+
+The cost of each operation on the 633 URLs that both parsers accept:
+
+| Operation | whatwg ns | servo ns | ours / servo |
+|---|---:|---:|---:|
+| scheme | 0.7 | 0.9 | 0.70 |
+| host | 0.7 | 1.8 | 0.36 |
+| path | 0.7 | 2.2 | 0.29 |
+| query | 0.7 | 2.0 | 0.33 |
+| href | 28.2 | 0.7 | 41 |
+| join | 172.4 | 108.8 | 1.59 |
+
+Allocator calls per case: 5.13 here, 2.39 for servo.
+
+The servo parser is faster on every workload, and it keeps less memory on the
+suite. This crate reads a component faster, and it keeps less memory for a
+relative reference. The gaps are in `href` and `join`: `href` allocates a
+`String` here and returns a borrowed string in servo, and `join` allocates the
+whole URL again. The next step is a compact storage of the components and fewer
+allocations in the resolver. The servo parser also does IDNA work that this
+crate does not do yet, so the speed gap is not explained by the missing work.
+
+Run it yourself:
+
+```sh
+cd bench
+cargo run --release          # speed
+cargo run --release mem      # memory kept and peak
+cargo run --release parts    # operation cost
+cargo run --release allocs   # allocator calls
+```
+
 ## Use
 
 ```rust
@@ -55,7 +111,10 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 The unit tests cover parsing, normalization, resolution and the preprocessing
-rules. `tests/wpt_url.rs` runs the copied constructor cases against
+rules. `bench/` is a separate workspace that compares speed and allocations
+with the servo `url` crate; it is not part of a release build.
+
+`tests/wpt_url.rs` runs the copied constructor cases against
 `tests/url/known-failures.txt`: a new failure fails the test, and so does a
 listed case that starts to pass. Remove an entry when the parser passes it, and
 raise the count in this file.

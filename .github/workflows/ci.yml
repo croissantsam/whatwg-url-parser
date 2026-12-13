@@ -27,6 +27,8 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Test, which runs the 1,366 WPT url cases
         run: cargo test
+      - name: Lints of the benchmark
+        run: cd bench && cargo fmt --check && cargo clippy --release -- -D warnings
 
   auto-release:
     name: Version, GitHub release and crates.io
