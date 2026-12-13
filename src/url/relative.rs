@@ -106,7 +106,13 @@ impl Url {
         } else if path_part.starts_with('/') {
             path::write(&mut text, path_part, special);
         } else if self.host.is_some() {
-            path::write_joined(&mut text, self.path(), path_part, special);
+            // A host with an empty path joins from the root.
+            let base = if self.path().is_empty() {
+                "/"
+            } else {
+                self.path()
+            };
+            path::write_joined(&mut text, base, path_part, special);
         } else {
             let merged = path::merge(self.path(), path_part);
             path::write(&mut text, &merged, special);

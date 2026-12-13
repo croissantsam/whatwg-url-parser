@@ -32,9 +32,9 @@ The suite is `url/` of the Web Platform Tests: 1,366 cases in
 `urltestdata.json` (987), `setters_tests.json` (284), `toascii.json` (87) and
 `percent-encoding.json` (8). The case files are copied unchanged from WPT
 revision `3d7a5a5` into `tests/url`, and they stay read-only. `cargo test` runs
-the constructor cases from that copy: 614 pass, and the 373 known failures are
+the constructor cases from that copy: 650 pass, and the 337 known failures are
 listed in `tests/url/known-failures.txt`. The setter cases run through the
-public setter methods: 223 of 284 pass, and the 61 known failures are listed in
+public setter methods: 239 of 284 pass, and the 45 known failures are listed in
 `tests/url/known-failures-setters.txt`. The domain to ASCII cases run through
 `domain_to_ascii`: all 87 pass. The percent-encoding file is counted and skipped
 until its feature exists. The Zip workspace runs the same suite through
@@ -51,7 +51,7 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 133 | 161 | 0.82x |
+| WPT cases (987) | 138 | 162 | 0.85x |
 | absolute URLs (641) | 100 | 123 | 0.82x |
 | relative references (346) | 189 | 220 | 0.86x |
 | long path | 1,000 | 1,458 | 0.69x |

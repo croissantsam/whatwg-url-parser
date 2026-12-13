@@ -32,7 +32,17 @@ pub(super) fn parse_authority(
     };
 
     if host_and_port.is_empty() {
-        return Err(super::UrlError::InvalidHost);
+        // A non-special URL can have an empty host; a special one cannot,
+        // and credentials need a host.
+        if special || username.is_some() || password.is_some() {
+            return Err(super::UrlError::InvalidHost);
+        }
+        return Ok(Authority {
+            username,
+            password,
+            host: Cow::Borrowed(""),
+            port: None,
+        });
     }
 
     let (host, port) = if let Some(rest) = host_and_port.strip_prefix('[') {

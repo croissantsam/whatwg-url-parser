@@ -271,7 +271,10 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
         path_start = text.len();
         let raw_path = &authority_and_path[split..];
         if raw_path.is_empty() {
-            text.push('/');
+            // A special URL always has a path, which starts at the root.
+            if special {
+                text.push('/');
+            }
         } else {
             path::write(&mut text, raw_path, special);
         }

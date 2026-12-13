@@ -51,6 +51,8 @@ Everything else is private to the crate.
   existing `xn--` label stays as it is; a non-ASCII name goes through UTS 46
   with the URL deny list.
 - A port equal to the scheme default is dropped. A non-default port stays.
+- A non-special URL may have an empty host, but credentials need a host. A
+  special URL always has a host and a path that starts with `/`.
 - Dot segments are removed, and empty segments stay, so `/a//b` keeps its
   double slash.
 - An existing percent escape keeps its digits. A new escape uses uppercase
@@ -72,8 +74,8 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 `zip-wpt-url`.
 
 - `url/resources/urltestdata.json`: the URL constructor cases. 987 cases.
-- `url/resources/setters_tests.json`: the `URL` setters. 284 cases: 223 pass,
-  61 known failures.
+- `url/resources/setters_tests.json`: the `URL` setters. 284 cases: 239 pass,
+  45 known failures.
 - `url/resources/toascii.json`: the domain to ASCII conversion. 87 cases, all
   pass through the public `domain_to_ascii`.
 - `url/resources/percent-encoding.json`: encoding after a legacy encoding. 8
@@ -81,8 +83,8 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 373 of 987 today. The setter cases run against
-`tests/url/known-failures-setters.txt`: 61 of 284. The domain to ASCII cases
+every known failure: 337 of 987 today. The setter cases run against
+`tests/url/known-failures-setters.txt`: 45 of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to
 pass; remove the entry and raise the count in this file and in the README. The
