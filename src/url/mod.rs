@@ -440,8 +440,23 @@ pub(super) fn parse_absolute(input: &str, encoding: &'static Encoding) -> Result
 /// Leading and trailing C0 controls and spaces are removed, and every ASCII tab
 /// or newline is removed, even inside a component.
 pub(super) fn preprocess(input: &str) -> Cow<'_, str> {
-    let trimmed = input.trim_matches(|character: char| character <= ' ');
-    if trimmed.contains(['\t', '\n', '\r']) {
+    // A byte above a space can start or end the text, because a byte of a
+    // multi-byte character is above a space too.
+    let bytes = input.as_bytes();
+    let start = bytes
+        .iter()
+        .position(|byte| *byte > b' ')
+        .unwrap_or(bytes.len());
+    let end = bytes
+        .iter()
+        .rposition(|byte| *byte > b' ')
+        .map_or(start, |position| position + 1);
+    let trimmed = &input[start..end];
+    if trimmed
+        .as_bytes()
+        .iter()
+        .any(|byte| matches!(byte, b'\t' | b'\n' | b'\r'))
+    {
         Cow::Owned(
             trimmed
                 .chars()

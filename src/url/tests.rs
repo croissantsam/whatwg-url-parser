@@ -279,6 +279,15 @@ fn sets_an_empty_host_on_a_hostless_url() {
 }
 
 #[test]
+fn trims_a_control_or_a_space_but_not_a_wide_space() {
+    assert_eq!(
+        parsed(" https://example.test/ \t").as_str(),
+        "https://example.test/"
+    );
+    assert_eq!(parsed("https://example.test/\u{a0}").path(), "/%C2%A0");
+}
+
+#[test]
 fn encodes_a_query_with_the_document_encoding() {
     let big5 =
         Url::parse_with_base_and_encoding(Some("https://example.net/"), "?†#†", encoding_rs::BIG5)

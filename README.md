@@ -77,12 +77,12 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 160 | 161 | 1.01x |
-| absolute URLs (641) | 100 | 123 | 0.82x |
-| relative references (346) | 189 | 220 | 0.86x |
-| long path | 1,000 | 1,458 | 0.69x |
-| many query parameters | 458 | 416 | 1.10x |
-| percent escapes | 875 | 833 | 1.05x |
+| WPT cases (987) | 172 | 179 | 1.04x |
+| absolute URLs (641) | 131 | 137 | 1.05x |
+| relative references (346) | 245 | 246 | 1.00x |
+| long path | 625 | 1,646 | 2.63x |
+| many query parameters | 333 | 479 | 1.44x |
+| percent escapes | 625 | 958 | 1.53x |
 
 Memory kept, after parsing every case and keeping the URLs alive:
 

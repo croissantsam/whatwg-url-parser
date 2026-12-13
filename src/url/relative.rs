@@ -38,7 +38,7 @@ impl Url {
         encoding: &'static Encoding,
     ) -> Result<Self, UrlError> {
         let preprocessed = preprocess(reference);
-        let trimmed = preprocessed.trim();
+        let trimmed = preprocessed.as_ref();
         let special = is_special_scheme(self.scheme());
         let is_file = self.scheme() == "file";
         let path_special = special || is_file;
