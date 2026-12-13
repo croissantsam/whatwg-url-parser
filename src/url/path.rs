@@ -74,6 +74,17 @@ pub(super) fn write_opaque(output: &mut String, input: &str) {
     }
 }
 
+/// Adds a `/.` marker before a path that starts with `//`, so a reader does
+/// not take it for an authority. Returns the new start of the path.
+pub(super) fn protect_double_slash(output: &mut String, path_start: usize) -> usize {
+    if output[path_start..].starts_with("//") {
+        output.insert_str(path_start, "/.");
+        path_start + 2
+    } else {
+        path_start
+    }
+}
+
 /// Returns `true` when a path can contain a `.` or `..` segment.
 pub(super) fn needs_dot_removal(input: &str) -> bool {
     input.contains("/.")

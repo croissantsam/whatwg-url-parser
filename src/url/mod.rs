@@ -236,7 +236,7 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
     let mut password = Span::NONE;
     let mut host = Span::NONE;
     let mut port = None;
-    let path_start;
+    let mut path_start;
     // A special URL without `//`, as in `http:example.com/`, still reads an
     // authority: any leading slash does not matter.
     let rest: Cow<'_, str> = if special && !rest.starts_with("//") {
@@ -334,7 +334,16 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
             return Err(UrlError::MissingAuthority);
         }
         path_start = text.len();
-        path::write_opaque(&mut text, &rest);
+        if rest.starts_with('/') {
+            // A non-special URL still has a normal path when it starts with a
+            // slash, so its dot segments are removed.
+            path::write(&mut text, &rest, false);
+        } else {
+            path::write_opaque(&mut text, &rest);
+        }
+    }
+    if !special && !is_file && !host.is_some() {
+        path_start = path::protect_double_slash(&mut text, path_start);
     }
     let path_range = Span::new(path_start, text.len());
 

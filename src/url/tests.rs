@@ -248,6 +248,22 @@ fn keeps_opaque_hosts_as_written() {
 }
 
 #[test]
+fn protects_a_path_that_starts_with_two_slashes() {
+    let url = parsed("non-spec:/.//");
+    assert_eq!(url.as_str(), "non-spec:/.//");
+    assert_eq!(url.path(), "//");
+    assert_eq!(parsed("non-spec:/..//path").as_str(), "non-spec:/.//path");
+    assert_eq!(parsed("non-spec:/a/..//path").path(), "//path");
+    let base = parsed("non-spec:/p");
+    assert_eq!(base.join("/.//path").unwrap().as_str(), "non-spec:/.//path");
+    assert_eq!(base.join("..//path").unwrap().path(), "//path");
+    let mut set = parsed("non-spec:/p");
+    set.set_pathname("/.//p");
+    assert_eq!(set.as_str(), "non-spec:/.//p");
+    assert_eq!(parsed("non-spec:/a/b").path(), "/a/b");
+}
+
+#[test]
 fn fails_to_join_on_an_opaque_base() {
     let base = parsed("sc:sd");
     assert_eq!(base.join("i"), Err(UrlError::MissingAuthority));

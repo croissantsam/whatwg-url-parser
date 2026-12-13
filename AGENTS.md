@@ -53,6 +53,9 @@ Everything else is private to the crate.
 - A special URL ignores extra slashes before the authority. An opaque host
   keeps its case and its percent escapes. A base with an opaque path accepts
   only a fragment, so `sc:sd` plus `i` fails.
+- A non-special URL whose path starts with `/` has a normal path, so its dot
+  segments are removed. When that path starts with `//`, the text holds a `/.`
+  marker and the path span starts after it.
 - The scheme is lowercase. A special-scheme host is lowercased, percent
   escapes in it are decoded, and a non-ASCII name goes through IDNA.
 - `domain_to_ascii` is public. An ASCII name is lowercased without IDNA, so an
@@ -98,8 +101,8 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 28 of 987 today. The setter cases run against
-`tests/url/known-failures-setters.txt`: 16 of 284. The domain to ASCII cases
+every known failure: 10 of 987 today. The setter cases run against
+`tests/url/known-failures-setters.txt`: 12 of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to
 pass; remove the entry and raise the count in this file and in the README. The

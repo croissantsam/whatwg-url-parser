@@ -432,6 +432,11 @@ fn assemble(
 
     let start = text.len();
     text.push_str(path);
+    let start = if host.is_none() {
+        path::protect_double_slash(&mut text, start)
+    } else {
+        start
+    };
     let path_span = Span::new(start, text.len());
     let query_span = query.map(|value| {
         text.push('?');

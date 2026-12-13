@@ -134,7 +134,7 @@ impl Url {
             }
         }
 
-        let path_start = text.len();
+        let mut path_start = text.len();
         if path_part.is_empty() {
             text.push_str(self.path());
         } else if is_file && path::is_drive_path(path_part) {
@@ -171,6 +171,9 @@ impl Url {
             } else {
                 path::write_opaque(&mut text, &merged);
             }
+        }
+        if !path_special && !self.host.is_some() {
+            path_start = path::protect_double_slash(&mut text, path_start);
         }
         let path = Span::new(path_start, text.len());
 

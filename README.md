@@ -38,17 +38,20 @@ engine. Its one dependency is the `idna` crate, so any host can use it.
 - An opaque host keeps its case and its escapes. A special URL ignores extra
   slashes before the authority, so `http:////test` is `http://test/`. An
   opaque base accepts only a fragment: `sc:sd` plus `i` fails.
-- Not implemented yet: percent-encoding after a legacy encoding; dot segments
-  that start a non-special path; `blob:` origins; a few IPv4 and `file:` cases.
+- A non-special path that starts with `//` is written with a `/.` marker, so
+  `non-spec:/.//path` keeps the path `//path`. The marker is not part of the
+  path.
+- Not implemented yet: percent-encoding after a legacy encoding; `blob:`
+  origins; a few IPv4 and `file:` cases.
 - The one dependency is the `idna` crate.
 
 The suite is `url/` of the Web Platform Tests: 1,366 cases in
 `urltestdata.json` (987), `setters_tests.json` (284), `toascii.json` (87) and
 `percent-encoding.json` (8). The case files are copied unchanged from WPT
 revision `3d7a5a5` into `tests/url`, and they stay read-only. `cargo test` runs
-the constructor cases from that copy: 959 pass, and the 28 known failures are
+the constructor cases from that copy: 977 pass, and the 10 known failures are
 listed in `tests/url/known-failures.txt`. The setter cases run through the
-public setter methods: 268 of 284 pass, and the 16 known failures are listed in
+public setter methods: 272 of 284 pass, and the 12 known failures are listed in
 `tests/url/known-failures-setters.txt`. The domain to ASCII cases run through
 `domain_to_ascii`: all 87 pass. The percent-encoding file is counted and skipped
 until its feature exists. The Zip workspace runs the same suite through
@@ -65,7 +68,7 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 174 | 176 | 1.01x |
+| WPT cases (987) | 174 | 175 | 1.01x |
 | absolute URLs (641) | 100 | 123 | 0.82x |
 | relative references (346) | 189 | 220 | 0.86x |
 | long path | 1,000 | 1,458 | 0.69x |
