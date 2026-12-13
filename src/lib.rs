@@ -22,4 +22,5 @@
 
 mod url;
 
+pub use encoding_rs::{Encoding, UTF_8};
 pub use url::{Url, UrlError, domain_to_ascii};

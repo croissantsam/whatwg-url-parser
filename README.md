@@ -49,12 +49,15 @@ engine. Its one dependency is the `idna` crate, so any host can use it.
 - A `file:` host is a domain, so a port leaves it alone and `localhost`
   becomes empty. A host setter may create an empty host. The port setter drops
   tabs and newlines first, and keeps the port when only those remain.
-- Not implemented yet: percent-encoding after a legacy encoding.
-- The one dependency is the `idna` crate.
+- A page gives the encoding of its document, and the query uses it. The
+  `Encoding` type from `encoding_rs` is re-exported. `parse_with_encoding`,
+  `parse_with_base_and_encoding` and `join_with_encoding` take it, the older
+  calls use UTF-8, and the fragment always uses UTF-8.
+- The dependencies are the `idna` and `encoding_rs` crates.
 
-The suite is `url/` of the Web Platform Tests: 1,366 cases in
+The suite is `url/` of the Web Platform Tests: 1,376 cases in
 `urltestdata.json` (987), `setters_tests.json` (284), `toascii.json` (87) and
-`percent-encoding.json` (8). The case files are copied unchanged from WPT
+`percent-encoding.json` (18). Every case passes. The case files are copied unchanged from WPT
 revision `3d7a5a5` into `tests/url`, and they stay read-only. `cargo test` runs
 the constructor cases from that copy: 987 pass, and none fail. The setter cases
 run through the public setter methods: 284 of 284 pass. The lists in
@@ -74,7 +77,7 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 172 | 176 | 1.02x |
+| WPT cases (987) | 160 | 161 | 1.01x |
 | absolute URLs (641) | 100 | 123 | 0.82x |
 | relative references (346) | 189 | 220 | 0.86x |
 | long path | 1,000 | 1,458 | 0.69x |

@@ -20,6 +20,7 @@ include = [
 ]
 
 [dependencies]
+encoding_rs = "0.8"
 idna = "1"
 
 [lints.rust]

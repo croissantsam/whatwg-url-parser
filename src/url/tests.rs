@@ -279,6 +279,17 @@ fn sets_an_empty_host_on_a_hostless_url() {
 }
 
 #[test]
+fn encodes_a_query_with_the_document_encoding() {
+    let big5 =
+        Url::parse_with_base_and_encoding(Some("https://example.net/"), "?†#†", encoding_rs::BIG5)
+            .unwrap();
+    assert_eq!(big5.query(), Some("%26%238224%3B"));
+    assert_eq!(big5.fragment(), Some("%E2%80%A0"));
+    let utf8 = parsed("https://example.net/?†#†");
+    assert_eq!(utf8.query(), Some("%E2%80%A0"));
+}
+
+#[test]
 fn rejects_a_hash_in_a_decoded_host() {
     assert_eq!(Url::parse("http://ho%23st/"), Err(UrlError::InvalidHost));
 }

@@ -1,5 +1,6 @@
 //! Percent-encoding normalization and component encoding.
 
+use encoding_rs::{Encoding, UTF_8};
 use std::borrow::Cow;
 
 /// The URL component that is being encoded.
@@ -101,6 +102,67 @@ pub(super) fn encode_into(output: &mut String, input: &str, set: Set) {
         }
     }
     flush(output, input, run_start, bytes.len());
+}
+
+/// Normalizes and percent-encodes a query with a document encoding.
+///
+/// UTF-8 takes the usual path. Any other encoding first turns the string into
+/// its bytes, with a numeric character reference for a character that the
+/// encoding cannot hold, as the URL Standard does.
+pub(super) fn encode_query_into(
+    output: &mut String,
+    input: &str,
+    special: bool,
+    encoding: &'static Encoding,
+) {
+    let set = Set::Query { special };
+    if encoding == UTF_8 {
+        encode_into(output, input, set);
+        return;
+    }
+    let (bytes, _, replacements) = encoding.encode(input);
+    if replacements {
+        // A character that the encoding cannot hold becomes a numeric
+        // character reference, and the suite percent-encodes its punctuation.
+        encode_reference(output, &bytes);
+    } else {
+        encode_bytes(output, &bytes, set);
+    }
+}
+
+/// Writes a numeric character reference, and keeps its letters and digits.
+fn encode_reference(output: &mut String, bytes: &[u8]) {
+    for byte in bytes {
+        if byte.is_ascii_alphanumeric() {
+            output.push(*byte as char);
+        } else {
+            push_escape(output, *byte);
+        }
+    }
+}
+
+/// Encodes bytes with a component table, and keeps an existing escape.
+fn encode_bytes(output: &mut String, bytes: &[u8], set: Set) {
+    let actions = table(set);
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        match actions[byte as usize] {
+            PERCENT => {
+                if hex_pair(bytes, index + 1).is_some() {
+                    for offset in 0..3 {
+                        output.push(bytes[index + offset] as char);
+                    }
+                    index += 3;
+                    continue;
+                }
+                output.push('%');
+            }
+            ESCAPE => push_escape(output, byte),
+            _ => output.push(byte as char),
+        }
+        index += 1;
+    }
 }
 
 /// Copies the bytes between two escape points in one operation.

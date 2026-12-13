@@ -18,6 +18,7 @@ mod setters;
 mod tests;
 
 use authority::{is_special_scheme, parse_authority_with, remove_default_port};
+use encoding_rs::{Encoding, UTF_8};
 use std::borrow::Cow;
 use std::fmt;
 use std::fmt::Write as _;
@@ -75,9 +76,22 @@ impl Url {
     /// and newlines are dropped, as the URL Standard requires. Relative
     /// references need [`Url::join`] or [`Url::parse_with_base`].
     pub fn parse(input: &str) -> Result<Self, UrlError> {
+        Self::parse_with_encoding(input, UTF_8)
+    }
+
+    /// Parses an absolute URL, and encodes its query with `encoding`.
+    ///
+    /// A page gives the encoding of its own document, so a query that holds a
+    /// non-ASCII character is percent-encoded in that encoding. The fragment
+    /// always uses UTF-8.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Url::parse`].
+    pub fn parse_with_encoding(input: &str, encoding: &'static Encoding) -> Result<Self, UrlError> {
         let input = preprocess(input);
         let input = validate_reference(&input)?;
-        parse_absolute(input)
+        parse_absolute(input, encoding)
     }
 
     /// Parses `input` against an optional base URL.
@@ -90,9 +104,23 @@ impl Url {
     /// Returns the error of the base URL when it does not parse, and the error
     /// of `input` when it is absolute and invalid.
     pub fn parse_with_base(base: Option<&str>, input: &str) -> Result<Self, UrlError> {
+        Self::parse_with_base_and_encoding(base, input, UTF_8)
+    }
+
+    /// Resolves a reference against a base, and encodes its query with
+    /// `encoding`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Url::parse_with_base`].
+    pub fn parse_with_base_and_encoding(
+        base: Option<&str>,
+        input: &str,
+        encoding: &'static Encoding,
+    ) -> Result<Self, UrlError> {
         match base {
-            Some(base) => Self::parse(base)?.join(input),
-            None => Self::parse(input),
+            Some(base) => Self::parse(base)?.join_with_encoding(input, encoding),
+            None => Self::parse_with_encoding(input, encoding),
         }
     }
 
@@ -236,7 +264,7 @@ pub fn domain_to_ascii(input: &str) -> Result<String, UrlError> {
 }
 
 /// Parses an already trimmed and validated absolute URL.
-pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
+pub(super) fn parse_absolute(input: &str, encoding: &'static Encoding) -> Result<Url, UrlError> {
     let (before_fragment, fragment) = split_once_optional(input, '#');
     let (before_query, query) = split_once_optional(before_fragment, '?');
     let (scheme, rest) = before_query
@@ -381,7 +409,7 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
     let query = query.map(|value| {
         text.push('?');
         let start = text.len();
-        percent::encode_into(&mut text, value, percent::Set::Query { special });
+        percent::encode_query_into(&mut text, value, special, encoding);
         Span::new(start, text.len())
     });
     let fragment = fragment.map(|value| {

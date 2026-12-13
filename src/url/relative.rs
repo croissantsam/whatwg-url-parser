@@ -6,6 +6,7 @@ use super::{
     Span, Url, UrlError, is_valid_scheme, parse_absolute, path, preprocess, split_once_optional,
     validate_reference,
 };
+use encoding_rs::{Encoding, UTF_8};
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
@@ -23,6 +24,19 @@ impl Url {
     /// whitespace or control characters, and any absolute-URL error when the
     /// reference carries its own scheme.
     pub fn join(&self, reference: &str) -> Result<Self, UrlError> {
+        self.join_with_encoding(reference, UTF_8)
+    }
+
+    /// Resolves a reference, and encodes its query with `encoding`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Url::join`].
+    pub fn join_with_encoding(
+        &self,
+        reference: &str,
+        encoding: &'static Encoding,
+    ) -> Result<Self, UrlError> {
         let preprocessed = preprocess(reference);
         let trimmed = preprocessed.trim();
         let special = is_special_scheme(self.scheme());
@@ -61,7 +75,7 @@ impl Url {
             {
                 &input[scheme.len() + 1..]
             } else {
-                return parse_absolute(input);
+                return parse_absolute(input, encoding);
             }
         } else {
             input
@@ -100,7 +114,7 @@ impl Url {
         let (path_part, query) = split_once_optional(before_fragment, '?');
         if path_part.starts_with("//") {
             let absolute = format!("{}:{}", self.scheme(), input);
-            return parse_absolute(&absolute);
+            return parse_absolute(&absolute, encoding);
         }
 
         let mut text = String::with_capacity(self.text.len() + input.len() + 16);
@@ -181,7 +195,7 @@ impl Url {
             Some(value) => {
                 text.push('?');
                 let start = text.len();
-                percent::encode_into(&mut text, value, Set::Query { special });
+                percent::encode_query_into(&mut text, value, special, encoding);
                 Span::new(start, text.len())
             }
             None if path_part.is_empty() => {

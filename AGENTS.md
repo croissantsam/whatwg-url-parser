@@ -102,8 +102,9 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
   25 known failures.
 - `url/resources/toascii.json`: the domain to ASCII conversion. 87 cases, all
   pass through the public `domain_to_ascii`.
-- `url/resources/percent-encoding.json`: encoding after a legacy encoding. 8
-  cases, skipped until the encoders exist.
+- `url/resources/percent-encoding.json`: the query uses the encoding of the
+  page, and the fragment uses UTF-8. 18 cases, all pass. A character that the
+  encoding cannot hold becomes a numeric character reference.
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
