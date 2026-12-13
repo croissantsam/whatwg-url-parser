@@ -224,7 +224,7 @@ fn ends_in_number(host: &str) -> bool {
     let last = host.rsplit('.').next().unwrap_or("");
     !last.is_empty()
         && (last.bytes().all(|byte| byte.is_ascii_digit())
-            || (last.len() > 2
+            || (last.len() >= 2
                 && last[..2].eq_ignore_ascii_case("0x")
                 && last[2..].bytes().all(|byte| byte.is_ascii_hexdigit())))
 }
@@ -275,16 +275,17 @@ fn parse_ipv4_number(part: &str) -> Option<u64> {
     if part.is_empty() {
         return None;
     }
-    let (radix, digits) =
+    let (radix, digits, prefixed) =
         if let Some(rest) = part.strip_prefix("0x").or_else(|| part.strip_prefix("0X")) {
-            (16, rest)
+            (16, rest, true)
         } else if part.len() > 1 && part.starts_with('0') {
-            (8, &part[1..])
+            (8, &part[1..], true)
         } else {
-            (10, part)
+            (10, part, false)
         };
     if digits.is_empty() {
-        return None;
+        // `0x` alone is a zero, as the standard allows.
+        return prefixed.then_some(0);
     }
     u64::from_str_radix(digits, radix).ok()
 }

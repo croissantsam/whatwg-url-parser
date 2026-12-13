@@ -59,6 +59,9 @@ Everything else is private to the crate.
 - `origin()` gives the tuple of a special URL, and the origin of the inner
   `http:` or `https:` URL of a `blob:` URL. Any other origin is opaque, which
   the method reports as `None`.
+- An IPv4 part with a `0x` prefix and no digit is zero, so `0x.0x.0x.0x` is
+  `0.0.0.0`. A host whose last part looks like such a number is an IPv4
+  attempt, and a bad part fails the host.
 - The scheme is lowercase. A special-scheme host is lowercased, percent
   escapes in it are decoded, and a non-ASCII name goes through IDNA.
 - `domain_to_ascii` is public. An ASCII name is lowercased without IDNA, so an
@@ -104,7 +107,7 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 8 of 987 today. The setter cases run against
+every known failure: 5 of 987 today. The setter cases run against
 `tests/url/known-failures-setters.txt`: 12 of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to

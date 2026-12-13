@@ -248,6 +248,15 @@ fn keeps_opaque_hosts_as_written() {
 }
 
 #[test]
+fn parses_ipv4_parts_with_an_empty_hex_prefix() {
+    assert_eq!(parsed("https://0x.0x.0").as_str(), "https://0.0.0.0/");
+    assert_eq!(parsed("https://0x.0x.0x.0x").as_str(), "https://0.0.0.0/");
+    assert_eq!(parsed("http://0x.0x.0x.0x10").host(), Some("0.0.0.16"));
+    assert_eq!(parsed("https://0x.1").host(), Some("0.0.0.1"));
+    assert_eq!(Url::parse("http://foo.0x"), Err(UrlError::InvalidHost));
+}
+
+#[test]
 fn reports_the_origin_of_a_blob_url() {
     let origin = |input: &str| parsed(input).origin();
     assert_eq!(
