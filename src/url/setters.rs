@@ -42,7 +42,11 @@ impl Url {
 
     /// Sets the username. A URL without a host, or a `file:` URL, keeps it.
     pub fn set_username(&mut self, value: &str) {
-        if too_long(value) || !self.host.is_some() || self.scheme() == "file" {
+        if too_long(value)
+            || !self.host.is_some()
+            || self.slice(self.host).is_empty()
+            || self.scheme() == "file"
+        {
             return;
         }
         let mut encoded = String::new();
@@ -66,7 +70,11 @@ impl Url {
 
     /// Sets the password. A URL without a host, or a `file:` URL, keeps it.
     pub fn set_password(&mut self, value: &str) {
-        if too_long(value) || !self.host.is_some() || self.scheme() == "file" {
+        if too_long(value)
+            || !self.host.is_some()
+            || self.slice(self.host).is_empty()
+            || self.scheme() == "file"
+        {
             return;
         }
         let mut encoded = String::new();
@@ -94,12 +102,24 @@ impl Url {
             return;
         }
         let special = is_special_scheme(self.scheme());
-        let value = host_value(value, special);
+        let is_file = self.scheme() == "file";
+        // A `file:` host is a domain, like a special one.
+        let domain = special || is_file;
+        let value = host_value(value, domain);
         if self.set_empty_host(&value, special) {
             return;
         }
-        let Ok((host, port)) = parse_host_field(&value, special) else {
+        let Ok((host, port)) = parse_host_field(&value, domain) else {
             return;
+        };
+        // A `file:` URL has no port.
+        if is_file && port.is_some() {
+            return;
+        }
+        let host = if is_file && host.eq_ignore_ascii_case("localhost") {
+            Cow::Borrowed("")
+        } else {
+            host
         };
         let port = match port {
             Some(port) => remove_default_port(self.scheme(), Some(port)),
@@ -123,12 +143,19 @@ impl Url {
             return;
         }
         let special = is_special_scheme(self.scheme());
-        let value = host_value(value, special);
+        let is_file = self.scheme() == "file";
+        let domain = special || is_file;
+        let value = host_value(value, domain);
         if self.set_empty_host(&value, special) {
             return;
         }
-        let Ok(host) = parse_host(&value, special) else {
+        let Ok(host) = parse_host(&value, domain) else {
             return;
+        };
+        let host = if is_file && host.eq_ignore_ascii_case("localhost") {
+            Cow::Borrowed("")
+        } else {
+            host
         };
         *self = assemble(
             self.scheme(),
@@ -144,11 +171,17 @@ impl Url {
 
     /// Sets or clears the port. A non-number, or a number above 65535, keeps it.
     pub fn set_port(&mut self, value: &str) {
-        if !self.host.is_some() || self.scheme() == "file" {
+        if !self.host.is_some() || self.slice(self.host).is_empty() || self.scheme() == "file" {
             return;
         }
+        // Tabs and newlines go first, as the standard removes them.
+        let had_input = !value.is_empty();
         let value = remove_tabs(value);
         if value.is_empty() {
+            if had_input {
+                // A value of tabs or newlines alone leaves the port.
+                return;
+            }
             if self.port.is_none() {
                 return;
             }
@@ -196,18 +229,22 @@ impl Url {
         }
         let mut value = remove_tabs(value);
         let special = is_special_scheme(self.scheme());
+        let path_special = special || self.scheme() == "file";
         if !self.host.is_some() && !self.path().starts_with('/') {
             return;
         }
-        if !value.is_empty() && !value.starts_with('/') && !(special && value.starts_with('\\')) {
+        if !value.is_empty()
+            && !value.starts_with('/')
+            && !(path_special && value.starts_with('\\'))
+        {
             let mut prefixed = String::with_capacity(value.len() + 1);
             prefixed.push('/');
             prefixed.push_str(&value);
             value = Cow::Owned(prefixed);
         }
         let mut encoded = String::new();
-        path::write(&mut encoded, &value, special);
-        if encoded.is_empty() && (special || !self.host.is_some()) {
+        path::write(&mut encoded, &value, path_special);
+        if encoded.is_empty() && (path_special || !self.host.is_some()) {
             encoded.push('/');
         }
         *self = assemble(
@@ -315,12 +352,7 @@ impl Url {
         if !value.is_empty() {
             return false;
         }
-        if !self.host.is_some()
-            || special
-            || self.username.is_some()
-            || self.password.is_some()
-            || self.port.is_some()
-        {
+        if special || self.username.is_some() || self.password.is_some() || self.port.is_some() {
             return true;
         }
         *self = assemble(

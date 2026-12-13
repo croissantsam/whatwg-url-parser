@@ -46,17 +46,18 @@ engine. Its one dependency is the `idna` crate, so any host can use it.
   opaque, which the method reports as `None`.
 - An IPv4 part may be `0x` alone, which is zero, so `0x.0x.0x.0x` is
   `0.0.0.0`. A host that ends in `0x` is an IPv4 attempt, so `foo.0x` fails.
-- Not implemented yet: percent-encoding after a legacy encoding; one host
-  escape in a path and a few `file:` cases.
+- A `file:` host is a domain, so a port leaves it alone and `localhost`
+  becomes empty. A host setter may create an empty host. The port setter drops
+  tabs and newlines first, and keeps the port when only those remain.
+- Not implemented yet: percent-encoding after a legacy encoding.
 - The one dependency is the `idna` crate.
 
 The suite is `url/` of the Web Platform Tests: 1,366 cases in
 `urltestdata.json` (987), `setters_tests.json` (284), `toascii.json` (87) and
 `percent-encoding.json` (8). The case files are copied unchanged from WPT
 revision `3d7a5a5` into `tests/url`, and they stay read-only. `cargo test` runs
-the constructor cases from that copy: 982 pass, and the 5 known failures are
-listed in `tests/url/known-failures.txt`. The setter cases run through the
-public setter methods: 272 of 284 pass, and the 12 known failures are listed in
+the constructor cases from that copy: 987 pass, and none fail. The setter cases
+run through the public setter methods: 284 of 284 pass. The lists in
 `tests/url/known-failures-setters.txt`. The domain to ASCII cases run through
 `domain_to_ascii`: all 87 pass. The percent-encoding file is counted and skipped
 until its feature exists. The Zip workspace runs the same suite through
@@ -73,7 +74,7 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 174 | 178 | 1.02x |
+| WPT cases (987) | 172 | 176 | 1.02x |
 | absolute URLs (641) | 100 | 123 | 0.82x |
 | relative references (346) | 189 | 220 | 0.86x |
 | long path | 1,000 | 1,458 | 0.69x |

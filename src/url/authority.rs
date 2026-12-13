@@ -165,7 +165,12 @@ fn parse_opaque_host(host: &str) -> Result<Cow<'_, str>, super::UrlError> {
     {
         return Err(super::UrlError::InvalidHost);
     }
-    if host.is_ascii() {
+    // A control code or a non-ASCII byte is percent-encoded; every other
+    // byte stays as it is.
+    if !host
+        .bytes()
+        .any(|byte| byte >= 0x80 || byte <= b' ' || byte == 0x7F)
+    {
         return Ok(Cow::Borrowed(host));
     }
     let mut encoded = String::with_capacity(host.len() + 8);
@@ -327,7 +332,7 @@ fn validate_ascii_host(host: &str, domain: bool) -> Result<(), super::UrlError> 
             || character == '\u{7f}'
             || matches!(
                 character,
-                '/' | ':' | '<' | '>' | '?' | '@' | '[' | '\\' | ']' | '^' | '|'
+                '/' | ':' | '<' | '>' | '?' | '@' | '[' | '\\' | ']' | '^' | '|' | '#'
             )
             || (domain && character == '%')
     }) {

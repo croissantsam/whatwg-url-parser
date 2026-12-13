@@ -169,7 +169,9 @@ const fn should_encode(byte: u8, set: Set) -> bool {
         return true;
     }
     match set {
-        Set::Path { .. } => matches!(byte, b'"' | b'#' | b'<' | b'>' | b'?' | b'`' | b'{' | b'}'),
+        Set::Path { .. } => {
+            matches!(byte, b'"' | b'#' | b'<' | b'>' | b'?' | b'`' | b'{' | b'}') || byte == b'^'
+        }
         Set::C0 => false,
         Set::Query { special } => {
             matches!(byte, b'"' | b'#' | b'<' | b'>') || (special && byte == b'\'')

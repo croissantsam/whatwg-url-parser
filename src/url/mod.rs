@@ -341,7 +341,9 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
         }
         path_start = text.len();
         if is_file {
-            path::write(&mut text, &file_path(&raw_path), true);
+            let path_text = file_path(&raw_path);
+            let floor = text.len() + path::drive_prefix(&path_text).map_or(0, str::len);
+            path::write_with_floor(&mut text, &path_text, true, floor);
         } else if raw_path.is_empty() {
             // A special URL always has a path, which starts at the root.
             if special {

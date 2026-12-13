@@ -248,6 +248,60 @@ fn keeps_opaque_hosts_as_written() {
 }
 
 #[test]
+fn keeps_file_setters_within_their_rules() {
+    let mut url = parsed("file://y/");
+    url.set_host("x:123");
+    assert_eq!(url.as_str(), "file://y/");
+    url.set_host("loc%41lhost");
+    assert_eq!(url.as_str(), "file:///");
+    url.set_pathname("\\\\");
+    assert_eq!(url.as_str(), "file:////");
+    let mut path = parsed("file:///some/path");
+    path.set_pathname("");
+    assert_eq!(path.as_str(), "file:///");
+}
+
+#[test]
+fn leaves_an_empty_host_alone_for_a_port() {
+    let mut url = parsed("sc:///");
+    url.set_port("12");
+    assert_eq!(url.as_str(), "sc:///");
+    let mut port = parsed("https://domain.com:3000");
+    port.set_port("\n\n\t\t");
+    assert_eq!(port.as_str(), "https://domain.com:3000/");
+}
+
+#[test]
+fn sets_an_empty_host_on_a_hostless_url() {
+    let mut url = parsed("non-spec:/.//p");
+    url.set_hostname("");
+    assert_eq!(url.as_str(), "non-spec:////p");
+}
+
+#[test]
+fn rejects_a_hash_in_a_decoded_host() {
+    assert_eq!(Url::parse("http://ho%23st/"), Err(UrlError::InvalidHost));
+}
+
+#[test]
+fn encodes_a_control_in_an_opaque_host() {
+    assert_eq!(parsed("sc://\u{1}x\u{7f}").as_str(), "sc://%01x%7F");
+}
+
+#[test]
+fn encodes_a_caret_in_a_path() {
+    assert_eq!(parsed("foo://host/^_").path(), "/%5E_");
+}
+
+#[test]
+fn keeps_a_drive_above_a_parent_directory() {
+    let base = parsed("file:///C:/a/b");
+    assert_eq!(base.join("//d:/..").unwrap().as_str(), "file:///d:/");
+    assert_eq!(base.join("//d:/../x").unwrap().as_str(), "file:///d:/x");
+    assert_eq!(parsed("file:///C:/..").as_str(), "file:///C:/");
+}
+
+#[test]
 fn parses_ipv4_parts_with_an_empty_hex_prefix() {
     assert_eq!(parsed("https://0x.0x.0").as_str(), "https://0.0.0.0/");
     assert_eq!(parsed("https://0x.0x.0x.0x").as_str(), "https://0.0.0.0/");

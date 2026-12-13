@@ -107,8 +107,8 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 5 of 987 today. The setter cases run against
-`tests/url/known-failures-setters.txt`: 12 of 284. The domain to ASCII cases
+every known failure: none of 987 today. The setter cases run against
+`tests/url/known-failures-setters.txt`: none of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to
 pass; remove the entry and raise the count in this file and in the README. The

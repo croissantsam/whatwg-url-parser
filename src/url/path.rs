@@ -5,8 +5,14 @@ use std::borrow::Cow;
 
 /// Encodes a path and removes its dot segments, and appends it to `output`.
 pub(super) fn write(output: &mut String, input: &str, special: bool) {
-    let set = Set::Path { special };
     let floor = output.len();
+    write_with_floor(output, input, special, floor);
+}
+
+/// Writes a path, but never removes what is before `floor`. A `file:` path
+/// keeps its drive letter above every parent directory.
+pub(super) fn write_with_floor(output: &mut String, input: &str, special: bool, floor: usize) {
+    let set = Set::Path { special };
     if needs_dot_removal(input) {
         write_loop(output, input, set, floor, special);
     } else {
