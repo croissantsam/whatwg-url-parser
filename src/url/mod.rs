@@ -237,6 +237,13 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
     let mut host = Span::NONE;
     let mut port = None;
     let path_start;
+    // A special URL without `//`, as in `http:example.com/`, still reads an
+    // authority: any leading slash does not matter.
+    let rest: Cow<'_, str> = if special && !rest.starts_with("//") {
+        Cow::Owned(format!("//{}", rest.trim_start_matches(['/', '\\'])))
+    } else {
+        rest
+    };
     if let Some(authority_and_path) = rest.strip_prefix("//") {
         let split = authority_and_path
             .find('/')
@@ -259,16 +266,20 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
                 return Err(UrlError::InvalidHost);
             }
             if let Some(user) = parsed.username {
-                let start = text.len();
-                percent::encode_into(&mut text, user, percent::Set::Userinfo);
-                username = Span::new(start, text.len());
-                if let Some(secret) = parsed.password {
-                    text.push(':');
+                // Empty credentials, as in `https://:@test`, leave no `@`.
+                let secret = parsed.password.unwrap_or("");
+                if !user.is_empty() || !secret.is_empty() {
                     let start = text.len();
-                    percent::encode_into(&mut text, secret, percent::Set::Userinfo);
-                    password = Span::new(start, text.len());
+                    percent::encode_into(&mut text, user, percent::Set::Userinfo);
+                    username = Span::new(start, text.len());
+                    if !secret.is_empty() {
+                        text.push(':');
+                        let start = text.len();
+                        percent::encode_into(&mut text, secret, percent::Set::Userinfo);
+                        password = Span::new(start, text.len());
+                    }
+                    text.push('@');
                 }
-                text.push('@');
             }
             let name: &str = if is_file && parsed.host.eq_ignore_ascii_case("localhost") {
                 ""

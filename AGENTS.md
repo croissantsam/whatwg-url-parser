@@ -47,6 +47,9 @@ Everything else is private to the crate.
   dropped, even inside a component. A space inside a component is data.
 - An opaque path keeps a space as it is, except a space that ends the path,
   which becomes `%20`.
+- A special reference with the base scheme is relative, as in `http:foo.com`.
+  An empty port, as in `http://f:/c`, is no port, and empty credentials leave
+  no `@`.
 - The scheme is lowercase. A special-scheme host is lowercased, percent
   escapes in it are decoded, and a non-ASCII name goes through IDNA.
 - `domain_to_ascii` is public. An ASCII name is lowercased without IDNA, so an
@@ -92,7 +95,7 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 106 of 987 today. The setter cases run against
+every known failure: 62 of 987 today. The setter cases run against
 `tests/url/known-failures-setters.txt`: 16 of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to

@@ -32,8 +32,12 @@ impl Url {
             return Ok(self.without_fragment());
         }
 
+        // A backslash is a separator in the path, not in a query or a
+        // fragment, which keep it as data.
         let input = if path_special && trimmed.contains('\\') {
-            Cow::Owned(trimmed.replace('\\', "/"))
+            let end = trimmed.find(['?', '#']).unwrap_or(trimmed.len());
+            let (head, tail) = trimmed.split_at(end);
+            Cow::Owned(format!("{}{}", head.replace('\\', "/"), tail))
         } else {
             Cow::Borrowed(trimmed)
         };
@@ -50,8 +54,15 @@ impl Url {
             Cow::Borrowed(input)
         };
 
-        if !after_file && scheme_prefix(&input).is_some() {
-            return parse_absolute(&input);
+        if !after_file {
+            if let Some(scheme) = scheme_prefix(&input) {
+                // A special reference with the base scheme is relative, as in
+                // `http:foo.com` on an `http:` base.
+                if special && scheme.eq_ignore_ascii_case(self.scheme()) {
+                    return self.join(&input[scheme.len() + 1..]);
+                }
+                return parse_absolute(&input);
+            }
         }
 
         let (before_fragment, fragment) = split_once_optional(&input, '#');
@@ -92,11 +103,11 @@ impl Url {
         let mut host = Span::NONE;
         if self.host.is_some() {
             text.push_str("//");
-            if self.username.is_some() {
+            if !self.slice(self.username).is_empty() || !self.slice(self.password).is_empty() {
                 let start = text.len();
                 text.push_str(self.slice(self.username));
                 username = Span::new(start, text.len());
-                if self.password.is_some() {
+                if !self.slice(self.password).is_empty() {
                     text.push(':');
                     let start = text.len();
                     text.push_str(self.slice(self.password));

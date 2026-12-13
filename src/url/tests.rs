@@ -185,6 +185,60 @@ fn parses_file_urls() {
 }
 
 #[test]
+fn joins_special_references_without_slashes() {
+    let base = parsed("http://example.org/foo/bar");
+    assert_eq!(
+        base.join("http:foo.com").unwrap().as_str(),
+        "http://example.org/foo/foo.com"
+    );
+    assert_eq!(
+        base.join("http:/example.com/").unwrap().as_str(),
+        "http://example.org/example.com/"
+    );
+    assert_eq!(
+        parsed("http://example.com/")
+            .join("http:/")
+            .unwrap()
+            .as_str(),
+        "http://example.com/"
+    );
+    assert_eq!(parsed("http:example.com/").as_str(), "http://example.com/");
+    assert_eq!(parsed("http:/example.com/").as_str(), "http://example.com/");
+}
+
+#[test]
+fn drops_empty_userinfo() {
+    assert_eq!(parsed("https://test:@test").as_str(), "https://test@test/");
+    assert_eq!(parsed("https://:@test").as_str(), "https://test/");
+    assert_eq!(
+        parsed("https://test:pass@test").as_str(),
+        "https://test:pass@test/"
+    );
+}
+
+#[test]
+fn keeps_backslashes_outside_the_path() {
+    let base = parsed("http://example.org/foo/bar");
+    assert_eq!(
+        base.join("#\\").unwrap().as_str(),
+        "http://example.org/foo/bar#\\"
+    );
+    assert_eq!(
+        base.join("?a\\b").unwrap().as_str(),
+        "http://example.org/foo/bar?a\\b"
+    );
+    assert_eq!(
+        base.join("a\\b").unwrap().as_str(),
+        "http://example.org/foo/a/b"
+    );
+}
+
+#[test]
+fn ignores_an_empty_port() {
+    assert_eq!(parsed("http://f:/c").as_str(), "http://f/c");
+}
+
+#[test]
 fn joins_file_references() {
     let base = parsed("file:///tmp/mock/path");
     assert_eq!(
@@ -250,7 +304,6 @@ fn rejects_invalid_urls() {
         "http://example.test:80:90",
         "http://exa mple.test",
         "http://[2001:db8::1",
-        "http:no-authority",
     ] {
         assert!(
             Url::parse(value).is_err(),

@@ -82,6 +82,8 @@ pub(super) fn parse_authority_with(
     };
 
     let port = match port {
+        // An empty port, as in `http://f:/c`, means no port.
+        Some("") => None,
         Some(value) => Some(
             value
                 .parse::<u16>()
