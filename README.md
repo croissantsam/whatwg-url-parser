@@ -32,7 +32,8 @@ engine. Its one dependency is the `idna` crate, so any host can use it.
 - A space inside an opaque path stays as it is, except a space that ends the
   path, which becomes `%20`.
 - A special reference with the base scheme is relative: `http:foo.com` on an
-  `http:` base. Empty credentials and an empty port leave no trace, so
+  `http:` base. The prefix is removed, not joined again, so one pass does the
+  work. Empty credentials and an empty port leave no trace, so
   `https://:@test` serializes as `https://test/`.
 - An opaque host keeps its case and its escapes. A special URL ignores extra
   slashes before the authority, so `http:////test` is `http://test/`. An
@@ -64,7 +65,7 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 189 | 175 | 0.93x |
+| WPT cases (987) | 174 | 176 | 1.01x |
 | absolute URLs (641) | 100 | 123 | 0.82x |
 | relative references (346) | 189 | 220 | 0.86x |
 | long path | 1,000 | 1,458 | 0.69x |

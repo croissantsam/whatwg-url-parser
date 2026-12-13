@@ -247,7 +247,7 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
     if let Some(authority_and_path) = rest.strip_prefix("//") {
         // A special URL ignores any extra slash before the authority, so
         // `http:////test` reads the host `test`.
-        let authority_and_path = if special {
+        let authority_and_path = if special && authority_and_path.starts_with(['/', '\\']) {
             authority_and_path.trim_start_matches(['/', '\\'])
         } else {
             authority_and_path
@@ -387,14 +387,13 @@ pub(super) fn preprocess(input: &str) -> Cow<'_, str> {
     }
 }
 
-/// Trims surrounding whitespace and rejects empty input. A space inside a
-/// component is data, and the component encoder writes it.
+/// Rejects empty input. The caller trims the surrounding whitespace before
+/// this call, and a space inside a component is data.
 pub(super) fn validate_reference(input: &str) -> Result<&str, UrlError> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
+    if input.is_empty() {
         return Err(UrlError::Empty);
     }
-    Ok(trimmed)
+    Ok(input)
 }
 
 /// Splits at the first delimiter and reports whether the delimiter was found.

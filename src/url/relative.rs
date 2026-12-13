@@ -48,24 +48,26 @@ impl Url {
                 .get(..5)
                 .is_some_and(|prefix| prefix.eq_ignore_ascii_case("file:"))
             && !input[5..].starts_with("//");
-        let input: Cow<'_, str> = if after_file {
-            Cow::Owned(input[5..].to_owned())
+        let input = if after_file { &input[5..] } else { input };
+        // A special reference with the base scheme is relative, as in
+        // `http:foo.com` on an `http:` base. The prefix is removed here, not
+        // with a second call, so the work happens once.
+        let input = if after_file {
+            input
+        } else if let Some(scheme) = scheme_prefix(input) {
+            if special
+                && scheme.eq_ignore_ascii_case(self.scheme())
+                && !input[scheme.len() + 1..].starts_with("//")
+            {
+                &input[scheme.len() + 1..]
+            } else {
+                return parse_absolute(input);
+            }
         } else {
-            Cow::Borrowed(input)
+            input
         };
 
-        if !after_file {
-            if let Some(scheme) = scheme_prefix(&input) {
-                // A special reference with the base scheme is relative, as in
-                // `http:foo.com` on an `http:` base.
-                if special && scheme.eq_ignore_ascii_case(self.scheme()) {
-                    return self.join(&input[scheme.len() + 1..]);
-                }
-                return parse_absolute(&input);
-            }
-        }
-
-        let (before_fragment, fragment) = split_once_optional(&input, '#');
+        let (before_fragment, fragment) = split_once_optional(input, '#');
         // A relative reference needs a path hierarchy. An opaque base, as in
         // `sc:sd`, accepts only an empty reference or a fragment.
         if before_fragment.is_empty() && fragment.is_none() {
