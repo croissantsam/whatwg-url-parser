@@ -26,22 +26,35 @@ impl Url {
         let preprocessed = preprocess(reference);
         let trimmed = preprocessed.trim();
         let special = is_special_scheme(self.scheme());
+        let is_file = self.scheme() == "file";
+        let path_special = special || is_file;
         if trimmed.is_empty() {
             return Ok(self.without_fragment());
         }
 
-        let input = if special && trimmed.contains('\\') {
+        let input = if path_special && trimmed.contains('\\') {
             Cow::Owned(trimmed.replace('\\', "/"))
         } else {
             Cow::Borrowed(trimmed)
         };
         let input = validate_reference(&input)?;
+        // A `file:` reference on a `file:` base is relative to it.
+        let after_file = is_file
+            && input
+                .get(..5)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("file:"))
+            && !input[5..].starts_with("//");
+        let input: Cow<'_, str> = if after_file {
+            Cow::Owned(input[5..].to_owned())
+        } else {
+            Cow::Borrowed(input)
+        };
 
-        if scheme_prefix(input).is_some() {
-            return parse_absolute(input);
+        if !after_file && scheme_prefix(&input).is_some() {
+            return parse_absolute(&input);
         }
 
-        let (before_fragment, fragment) = split_once_optional(input, '#');
+        let (before_fragment, fragment) = split_once_optional(&input, '#');
         if before_fragment.is_empty() {
             let mut text = self.text[..self.end_without_fragment()].to_owned();
             let fragment = fragment.map(|value| {
@@ -103,8 +116,24 @@ impl Url {
         let path_start = text.len();
         if path_part.is_empty() {
             text.push_str(self.path());
+        } else if is_file && path::is_drive_path(path_part) {
+            // A drive letter replaces the path from the root.
+            path::write(
+                &mut text,
+                &path::normalize_drive(&format!("/{path_part}")),
+                true,
+            );
         } else if path_part.starts_with('/') {
-            path::write(&mut text, path_part, special);
+            if is_file && path_part == "/" {
+                if let Some(drive) = path::drive_prefix(self.path()) {
+                    text.push_str(drive);
+                    text.push('/');
+                } else {
+                    text.push('/');
+                }
+            } else {
+                path::write(&mut text, &path::normalize_drive(path_part), path_special);
+            }
         } else if self.host.is_some() {
             // A host with an empty path joins from the root.
             let base = if self.path().is_empty() {
@@ -112,10 +141,11 @@ impl Url {
             } else {
                 self.path()
             };
-            path::write_joined(&mut text, base, path_part, special);
+            let floor = text.len() + path::drive_prefix(base).map_or(0, str::len);
+            path::write_joined(&mut text, base, path_part, path_special, floor);
         } else {
             let merged = path::merge(self.path(), path_part);
-            path::write(&mut text, &merged, special);
+            path::write(&mut text, &merged, path_special);
         }
         let path = Span::new(path_start, text.len());
 

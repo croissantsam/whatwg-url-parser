@@ -58,7 +58,8 @@ Everything else is private to the crate.
   compressed lowercase form; an embedded IPv4 needs a plain dotted quad.
 - A `file:` URL may have an empty host. `localhost` becomes an empty host, a
   drive letter in the host moves into the path, and the path starts at the
-  root. A `file:` URL rejects credentials and a port.
+  root. A `file:` URL rejects credentials and a port. A `file:` reference on a
+  `file:` base is relative, and a relative path stops at the drive letter.
 - Dot segments are removed, and empty segments stay, so `/a//b` keeps its
   double slash.
 - An existing percent escape keeps its digits. A new escape uses uppercase
@@ -89,7 +90,7 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 182 of 987 today. The setter cases run against
+every known failure: 154 of 987 today. The setter cases run against
 `tests/url/known-failures-setters.txt`: 25 of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to

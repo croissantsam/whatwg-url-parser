@@ -1,6 +1,7 @@
 //! Path merging and dot-segment removal.
 
 use super::percent::{self, Set};
+use std::borrow::Cow;
 
 /// Encodes a path and removes its dot segments, and appends it to `output`.
 pub(super) fn write(output: &mut String, input: &str, special: bool) {
@@ -17,9 +18,14 @@ pub(super) fn write(output: &mut String, input: &str, special: bool) {
 ///
 /// This is [`merge`] followed by [`write`], without the merged string: the base
 /// directory is copied, leading dot segments pop it, and the rest is encoded.
-pub(super) fn write_joined(output: &mut String, base: &str, reference: &str, special: bool) {
+pub(super) fn write_joined(
+    output: &mut String,
+    base: &str,
+    reference: &str,
+    special: bool,
+    floor: usize,
+) {
     let set = Set::Path { special };
-    let floor = output.len();
     let cut = base.rfind('/').map_or(0, |position| position + 1);
     output.push_str(&base[..cut]);
 
@@ -134,6 +140,44 @@ fn write_loop(output: &mut String, input: &str, set: Set, floor: usize, special:
     }
 }
 
+/// Returns the drive prefix of a file path, such as `/c:`.
+pub(super) fn drive_prefix(path: &str) -> Option<&str> {
+    let bytes = path.as_bytes();
+    if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+        Some(&path[..3])
+    } else {
+        None
+    }
+}
+
+/// Rewrites a leading `/c|` as `/c:`, the drive form that stays.
+pub(super) fn normalize_drive(path: &str) -> Cow<'_, str> {
+    let bytes = path.as_bytes();
+    if bytes.len() >= 3
+        && bytes[0] == b'/'
+        && bytes[1].is_ascii_alphabetic()
+        && bytes[2] == b'|'
+        && (bytes.len() == 3 || bytes[3] == b'/')
+    {
+        let mut text = String::with_capacity(path.len());
+        text.push_str(&path[..2]);
+        text.push(':');
+        text.push_str(&path[3..]);
+        Cow::Owned(text)
+    } else {
+        Cow::Borrowed(path)
+    }
+}
+
+/// Returns `true` for a path that starts with a drive letter.
+pub(super) fn is_drive_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 2
+        && bytes[0].is_ascii_alphabetic()
+        && matches!(bytes[1], b':' | b'|')
+        && (bytes.len() == 2 || bytes[2] == b'/')
+}
+
 /// Removes the last directory from the output, and keeps a trailing `/`.
 fn pop_directory(output: &mut String, floor: usize) {
     if output.ends_with('/') {
@@ -161,7 +205,7 @@ mod tests {
 
     fn joined(base: &str, reference: &str) -> String {
         let mut output = String::new();
-        write_joined(&mut output, base, reference, true);
+        write_joined(&mut output, base, reference, true, 0);
         output
     }
 

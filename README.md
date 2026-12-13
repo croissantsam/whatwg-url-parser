@@ -27,7 +27,8 @@ engine. Its one dependency is the `idna` crate, so any host can use it.
 - An IPv4 host accepts the decimal, octal and hex forms and the short forms,
   and an IPv6 host is parsed and written in its compressed form.
 - A `file:` URL keeps an empty host, turns `localhost` into an empty host and
-  moves a drive letter from the host into the path.
+  moves a drive letter from the host into the path. A `file:` reference on a
+  `file:` base is relative, and a drive letter limits the parent directories.
 - Not implemented yet: percent-encoding after a legacy encoding; some `file:`
   path rules; full opaque path behavior.
 - The one dependency is the `idna` crate.
@@ -36,7 +37,7 @@ The suite is `url/` of the Web Platform Tests: 1,366 cases in
 `urltestdata.json` (987), `setters_tests.json` (284), `toascii.json` (87) and
 `percent-encoding.json` (8). The case files are copied unchanged from WPT
 revision `3d7a5a5` into `tests/url`, and they stay read-only. `cargo test` runs
-the constructor cases from that copy: 805 pass, and the 182 known failures are
+the constructor cases from that copy: 833 pass, and the 154 known failures are
 listed in `tests/url/known-failures.txt`. The setter cases run through the
 public setter methods: 259 of 284 pass, and the 25 known failures are listed in
 `tests/url/known-failures-setters.txt`. The domain to ASCII cases run through
@@ -55,7 +56,7 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 155 | 162 | 0.96x |
+| WPT cases (987) | 157 | 159 | 0.99x |
 | absolute URLs (641) | 100 | 123 | 0.82x |
 | relative references (346) | 189 | 220 | 0.86x |
 | long path | 1,000 | 1,458 | 0.69x |

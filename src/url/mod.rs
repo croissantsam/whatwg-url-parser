@@ -401,37 +401,14 @@ fn is_windows_drive(host: &str) -> bool {
 
 /// Returns a `file:` path that starts at the root, with a normal drive letter.
 fn file_path(raw: &str) -> Cow<'_, str> {
-    let path: Cow<'_, str> = if raw.starts_with('/') {
-        Cow::Borrowed(raw)
-    } else {
-        Cow::Owned(format!("/{raw}"))
-    };
-    match normalize_drive(&path) {
-        Some(text) => Cow::Owned(text),
-        None => path,
+    if raw.starts_with('/') {
+        return path::normalize_drive(raw);
     }
-}
-
-/// Rewrites `/c|` and `/c%7C` as `/c:`, the only drive form that stays.
-fn normalize_drive(path: &str) -> Option<String> {
-    let bytes = path.as_bytes();
-    if bytes.len() < 3 || bytes[0] != b'/' || !bytes[1].is_ascii_alphabetic() {
-        return None;
+    let owned = format!("/{raw}");
+    match path::normalize_drive(&owned) {
+        Cow::Owned(text) => Cow::Owned(text),
+        Cow::Borrowed(_) => Cow::Owned(owned),
     }
-    let tail = &path[2..];
-    let rest = if let Some(rest) = tail.strip_prefix('|') {
-        rest
-    } else if tail.len() >= 3
-        && (tail[..3].eq_ignore_ascii_case("%7c") || tail[..3].eq_ignore_ascii_case("%3a"))
-    {
-        &tail[3..]
-    } else {
-        return None;
-    };
-    if !(rest.is_empty() || rest.starts_with('/')) {
-        return None;
-    }
-    Some(format!("/{}:{rest}", &path[1..2]))
 }
 
 pub(super) fn is_valid_scheme(scheme: &str) -> bool {

@@ -173,7 +173,7 @@ fn parses_file_urls() {
     assert_eq!(parsed("file://localhost/x").as_str(), "file:///x");
     assert_eq!(parsed("file:/x").as_str(), "file:///x");
     assert_eq!(parsed("file:C|/m/").as_str(), "file:///C:/m/");
-    assert_eq!(parsed("file:///C%3A/").path(), "/C:/");
+    assert_eq!(parsed("file:///C%3A/").path(), "/C%3A/");
     assert!(Url::parse("file://example:1/").is_err());
     assert_eq!(
         parsed("file:///tmp/mock/path")
@@ -181,6 +181,33 @@ fn parses_file_urls() {
             .unwrap()
             .as_str(),
         "file:///tmp/mock/test"
+    );
+}
+
+#[test]
+fn joins_file_references() {
+    let base = parsed("file:///tmp/mock/path");
+    assert_eq!(
+        base.join("C|/foo/bar").unwrap().as_str(),
+        "file:///C:/foo/bar"
+    );
+    assert_eq!(
+        base.join("/C|\\foo\\bar").unwrap().as_str(),
+        "file:///C:/foo/bar"
+    );
+    assert_eq!(
+        base.join("\\\\server\\file").unwrap().as_str(),
+        "file://server/file"
+    );
+    assert_eq!(
+        base.join("file:test").unwrap().as_str(),
+        "file:///tmp/mock/test"
+    );
+    let drive = parsed("file:///C:/a/b");
+    assert_eq!(drive.join("/").unwrap().as_str(), "file:///C:/");
+    assert_eq!(
+        parsed("file:///C:/").join("..").unwrap().as_str(),
+        "file:///C:/"
     );
 }
 
