@@ -13,6 +13,8 @@ pub(super) enum Set {
     Fragment,
     /// Userinfo, before the `@` marker.
     Userinfo,
+    /// An opaque host, which keeps its escapes and encodes every non-ASCII byte.
+    C0,
 }
 
 /// Decodes percent escapes, as the host parser does before IDNA.
@@ -67,13 +69,9 @@ pub(super) fn encode_into(output: &mut String, input: &str, set: Set) {
         let byte = bytes[index];
         match actions[byte as usize] {
             PERCENT => {
-                if let Some(value) = hex_pair(bytes, index + 1) {
-                    flush(output, input, run_start, index);
-                    output.push('%');
-                    output.push(hex_digit(value >> 4));
-                    output.push(hex_digit(value & 0x0F));
+                if hex_pair(bytes, index + 1).is_some() {
+                    // An existing escape keeps its digits as they are.
                     index += 3;
-                    run_start = index;
                 } else {
                     // A lone `%` is not an escape. Keep it, as URL parsers do.
                     index += 1;
@@ -134,6 +132,7 @@ fn table(set: Set) -> &'static [u8; 256] {
         Set::Query { special: false } => &QUERY_PLAIN,
         Set::Fragment => &FRAGMENT,
         Set::Userinfo => &USERINFO,
+        Set::C0 => &C0,
     }
 }
 
@@ -163,6 +162,7 @@ static QUERY_SPECIAL: [u8; 256] = build_table(Set::Query { special: true });
 static QUERY_PLAIN: [u8; 256] = build_table(Set::Query { special: false });
 static FRAGMENT: [u8; 256] = build_table(Set::Fragment);
 static USERINFO: [u8; 256] = build_table(Set::Userinfo);
+static C0: [u8; 256] = build_table(Set::C0);
 
 const fn should_encode(byte: u8, set: Set) -> bool {
     if byte <= 0x20 || byte == 0x7F {
@@ -170,6 +170,7 @@ const fn should_encode(byte: u8, set: Set) -> bool {
     }
     match set {
         Set::Path { .. } => matches!(byte, b'"' | b'#' | b'<' | b'>' | b'?' | b'`' | b'{' | b'}'),
+        Set::C0 => false,
         Set::Query { special } => {
             matches!(byte, b'"' | b'#' | b'<' | b'>') || (special && byte == b'\'')
         }
@@ -213,17 +214,6 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-const fn hex_byte(value: u8) -> u8 {
-    match value {
-        0..=9 => b'0' + value,
-        _ => b'A' + (value - 10),
-    }
-}
-
-fn hex_digit(value: u8) -> char {
-    char::from(hex_byte(value))
-}
-
 /// Every escape, three bytes each, so an escape costs one append.
 static HEX: &str = "%00%01%02%03%04%05%06%07%08%09%0A%0B%0C%0D%0E%0F%10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F%20%21%22%23%24%25%26%27%28%29%2A%2B%2C%2D%2E%2F%30%31%32%33%34%35%36%37%38%39%3A%3B%3C%3D%3E%3F%40%41%42%43%44%45%46%47%48%49%4A%4B%4C%4D%4E%4F%50%51%52%53%54%55%56%57%58%59%5A%5B%5C%5D%5E%5F%60%61%62%63%64%65%66%67%68%69%6A%6B%6C%6D%6E%6F%70%71%72%73%74%75%76%77%78%79%7A%7B%7C%7D%7E%7F%80%81%82%83%84%85%86%87%88%89%8A%8B%8C%8D%8E%8F%90%91%92%93%94%95%96%97%98%99%9A%9B%9C%9D%9E%9F%A0%A1%A2%A3%A4%A5%A6%A7%A8%A9%AA%AB%AC%AD%AE%AF%B0%B1%B2%B3%B4%B5%B6%B7%B8%B9%BA%BB%BC%BD%BE%BF%C0%C1%C2%C3%C4%C5%C6%C7%C8%C9%CA%CB%CC%CD%CE%CF%D0%D1%D2%D3%D4%D5%D6%D7%D8%D9%DA%DB%DC%DD%DE%DF%E0%E1%E2%E3%E4%E5%E6%E7%E8%E9%EA%EB%EC%ED%EE%EF%F0%F1%F2%F3%F4%F5%F6%F7%F8%F9%FA%FB%FC%FD%FE%FF";
 
@@ -251,9 +241,9 @@ mod tests {
     }
 
     #[test]
-    fn uppercases_existing_escapes() {
-        assert_eq!(encode("/%7euser", Set::Path { special: true }), "/%7Euser");
-        assert_eq!(encode("a=%2f", Set::Query { special: true }), "a=%2F");
+    fn keeps_existing_escape_digits() {
+        assert_eq!(encode("/%7euser", Set::Path { special: true }), "/%7euser");
+        assert_eq!(encode("a=%2f", Set::Query { special: true }), "a=%2f");
     }
 
     #[test]

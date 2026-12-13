@@ -7,7 +7,7 @@ pub(super) fn write(output: &mut String, input: &str, special: bool) {
     let set = Set::Path { special };
     let floor = output.len();
     if needs_dot_removal(input) {
-        write_loop(output, input, set, floor);
+        write_loop(output, input, set, floor, special);
     } else {
         percent::encode_into(output, input, set);
     }
@@ -43,7 +43,7 @@ pub(super) fn write_joined(output: &mut String, base: &str, reference: &str, spe
         return;
     }
     if needs_dot_removal(rest) {
-        write_loop(output, rest, set, floor);
+        write_loop(output, rest, set, floor, special);
     } else {
         percent::encode_into(output, rest, set);
     }
@@ -56,6 +56,30 @@ pub(super) fn needs_dot_removal(input: &str) -> bool {
         || input == ".."
         || input.starts_with("./")
         || input.starts_with("../")
+        || has_encoded_dot(input)
+}
+
+/// Returns `true` when the path has a `%2e` escape, which counts as a dot.
+fn has_encoded_dot(input: &str) -> bool {
+    if !input.contains('%') {
+        return false;
+    }
+    input.as_bytes().windows(3).any(|window| {
+        window[0] == b'%' && window[1] == b'2' && window[2].eq_ignore_ascii_case(&b'e')
+    })
+}
+
+/// Returns `true` for a segment that is a single dot, with `%2e` accepted.
+fn is_dot_segment(segment: &str) -> bool {
+    segment == "." || segment.eq_ignore_ascii_case("%2e")
+}
+
+/// Returns `true` for a segment that is a double dot, with `%2e` accepted.
+fn is_dot_dot_segment(segment: &str) -> bool {
+    segment == ".."
+        || segment.eq_ignore_ascii_case(".%2e")
+        || segment.eq_ignore_ascii_case("%2e.")
+        || segment.eq_ignore_ascii_case("%2e%2e")
 }
 
 /// Merges a relative path into the directory part of a base path.
@@ -79,33 +103,33 @@ pub(super) fn merge(base: &str, reference: &str) -> String {
 ///
 /// Empty segments stay in place, so `/a//b` keeps its double slash. A `..` that
 /// escapes above the root is dropped, so `/../../x` becomes `/x`.
-fn write_loop(output: &mut String, input: &str, set: Set, floor: usize) {
+fn write_loop(output: &mut String, input: &str, set: Set, floor: usize, special: bool) {
     let mut rest = input;
+    let is_separator = |byte: u8| byte == b'/' || (special && byte == b'\\');
     while !rest.is_empty() {
-        if let Some(after) = rest.strip_prefix("../") {
-            rest = after;
-        } else if let Some(after) = rest.strip_prefix("./") {
-            rest = after;
-        } else if rest.starts_with("/./") {
-            rest = &rest[2..];
-        } else if rest == "/." {
-            rest = "/";
-        } else if rest.starts_with("/../") {
-            rest = &rest[3..];
+        let slash = rest
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| is_separator(*byte));
+        let body = if slash { &rest[1..] } else { rest };
+        let end = body
+            .as_bytes()
+            .iter()
+            .position(|byte| is_separator(*byte))
+            .unwrap_or(body.len());
+        let segment = &body[..end];
+        let tail = &body[end..];
+        if is_dot_segment(segment) {
+            rest = if slash && tail.is_empty() { "/" } else { tail };
+        } else if is_dot_dot_segment(segment) {
             pop_segment(output, floor);
-        } else if rest == "/.." {
-            rest = "/";
-            pop_segment(output, floor);
-        } else if rest == "." || rest == ".." {
-            rest = "";
+            rest = if slash && tail.is_empty() { "/" } else { tail };
         } else {
-            let end = match rest.find('/') {
-                Some(0) => rest[1..].find('/').map_or(rest.len(), |offset| offset + 1),
-                Some(position) => position,
-                None => rest.len(),
-            };
-            percent::encode_into(output, &rest[..end], set);
-            rest = &rest[end..];
+            if slash {
+                output.push('/');
+            }
+            percent::encode_into(output, segment, set);
+            rest = tail;
         }
     }
 }

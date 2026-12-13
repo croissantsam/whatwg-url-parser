@@ -17,6 +17,10 @@ uses it by path, and it publishes on crates.io.
   reference against it, and `parse_with_base` is the URL constructor.
 - `Url::scheme`, `username`, `password`, `host`, `port`, `path`, `query`,
   `fragment`: the components, in their normalized form.
+- `Url::set_protocol`, `set_username`, `set_password`, `set_host`,
+  `set_hostname`, `set_port`, `set_pathname`, `set_search`, `set_hash`,
+  `set_href`: the setters of the `URL` interface. A value that the URL Standard
+  rejects leaves the URL unchanged.
 - `Url::as_str`: the serialized URL, borrowed from the URL, and `Display` does the same.
 - `UrlError`: the typed error. `Empty`, `MissingScheme`, `InvalidScheme`,
   `MissingAuthority`, `InvalidHost`, `InvalidPort`, `InvalidCharacter`.
@@ -33,6 +37,7 @@ Everything else is private to the crate.
 | `src/url/path.rs` | Path merging and dot-segment removal |
 | `src/url/percent.rs` | Percent-encoding normalization by component |
 | `src/url/relative.rs` | Resolution of a reference against a base |
+| `src/url/setters.rs` | The setters of the `URL` interface |
 | `src/url/tests.rs` | Unit tests |
 
 ## Invariants
@@ -48,7 +53,8 @@ Everything else is private to the crate.
 - A port equal to the scheme default is dropped. A non-default port stays.
 - Dot segments are removed, and empty segments stay, so `/a//b` keeps its
   double slash.
-- Percent escapes are uppercase. A lone `%` is kept as data.
+- An existing percent escape keeps its digits. A new escape uses uppercase
+  hex. A lone `%` is kept as data.
 - Bytes that a component does not allow are percent-encoded, and every byte
   above ASCII is encoded as UTF-8.
 - `join` keeps the base scheme and authority for a relative reference, and
@@ -66,8 +72,8 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 `zip-wpt-url`.
 
 - `url/resources/urltestdata.json`: the URL constructor cases. 987 cases.
-- `url/resources/setters_tests.json`: the `URL` setters. 284 cases, skipped
-  until the setters exist.
+- `url/resources/setters_tests.json`: the `URL` setters. 284 cases: 223 pass,
+  61 known failures.
 - `url/resources/toascii.json`: the domain to ASCII conversion. 87 cases, all
   pass through the public `domain_to_ascii`.
 - `url/resources/percent-encoding.json`: encoding after a legacy encoding. 8
@@ -75,10 +81,12 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 403 of 987 today. The domain to ASCII cases have their own
-list, `tests/url/known-failures-toascii.txt`, which is empty today. A new
-failure fails the test, and so does a listed case that starts to pass; remove the
-entry and raise the count in this file and in the README. The Zip workspace keeps its own record in
+every known failure: 373 of 987 today. The setter cases run against
+`tests/url/known-failures-setters.txt`: 61 of 284. The domain to ASCII cases
+have their own list, `tests/url/known-failures-toascii.txt`, which is empty
+today. A new failure fails the test, and so does a listed case that starts to
+pass; remove the entry and raise the count in this file and in the README. The
+Zip workspace keeps its own record in
 `tests/zip-expectations/wpt.url.expectations`.
 
 ## Dependencies

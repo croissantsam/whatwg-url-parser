@@ -1,6 +1,6 @@
 //! Authority parsing: userinfo, host and port.
 
-use super::percent;
+use super::percent::{self, Set};
 use std::borrow::Cow;
 
 /// A parsed URL authority, borrowed from the input when it needs no change.
@@ -79,14 +79,13 @@ pub(super) fn parse_authority(
 /// A special scheme uses the URL Standard's domain to ASCII, which decodes
 /// percent escapes and applies IDNA. A bracketed host is an IPv6 address, and
 /// any other host must already be ASCII.
-fn parse_host(host: &str, special: bool) -> Result<Cow<'_, str>, super::UrlError> {
+pub(super) fn parse_host(host: &str, special: bool) -> Result<Cow<'_, str>, super::UrlError> {
     if host.starts_with('[') {
         validate_ipv6(host)?;
         return Ok(Cow::Borrowed(host));
     }
     if !special {
-        validate_ascii_host(host, false)?;
-        return Ok(Cow::Borrowed(host));
+        return parse_opaque_host(host);
     }
 
     let decoded = percent::decode(host);
@@ -106,6 +105,83 @@ fn parse_host(host: &str, special: bool) -> Result<Cow<'_, str>, super::UrlError
     let ascii = super::domain_to_ascii(text)?;
     reject_non_ipv4_number(&ascii)?;
     Ok(Cow::Owned(ascii))
+}
+
+/// Returns an opaque host: an empty one or a forbidden code point fails, and
+/// every non-ASCII character is percent-encoded.
+fn parse_opaque_host(host: &str) -> Result<Cow<'_, str>, super::UrlError> {
+    if host.is_empty()
+        || host.chars().any(|character| {
+            matches!(
+                character,
+                '\0' | '\t'
+                    | '\n'
+                    | '\r'
+                    | ' '
+                    | '#'
+                    | '/'
+                    | ':'
+                    | '<'
+                    | '>'
+                    | '?'
+                    | '@'
+                    | '['
+                    | '\\'
+                    | ']'
+                    | '^'
+                    | '|'
+            )
+        })
+    {
+        return Err(super::UrlError::InvalidHost);
+    }
+    if host.is_ascii() {
+        return Ok(Cow::Borrowed(host));
+    }
+    let mut encoded = String::with_capacity(host.len() + 8);
+    percent::encode_into(&mut encoded, host, Set::C0);
+    Ok(Cow::Owned(encoded))
+}
+
+/// Parses a host with an optional port, as the `host` setter does.
+pub(super) fn parse_host_field(
+    value: &str,
+    special: bool,
+) -> Result<(Cow<'_, str>, Option<u16>), super::UrlError> {
+    let (host, port) = if let Some(rest) = value.strip_prefix('[') {
+        let close = rest.find(']').ok_or(super::UrlError::InvalidHost)?;
+        let host = &value[..close + 2];
+        let after = &rest[close + 1..];
+        let port = if after.is_empty() {
+            None
+        } else {
+            Some(
+                after
+                    .strip_prefix(':')
+                    .ok_or(super::UrlError::InvalidHost)?,
+            )
+        };
+        validate_ipv6(host)?;
+        (Cow::Borrowed(host), port)
+    } else {
+        match value.rsplit_once(':') {
+            Some((host, port)) => (parse_host(host, special)?, Some(port)),
+            None => (parse_host(value, special)?, None),
+        }
+    };
+    // A port reads its leading digits and ignores the rest. A value without
+    // digits, or one above 65535, leaves the port as it is.
+    let port = match port {
+        Some(text) => text
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count()
+            .checked_sub(1)
+            .map(|end| text[..=end].parse::<u16>().ok())
+            .unwrap_or(None),
+        None => None,
+    };
+    Ok((host, port))
 }
 
 /// Rejects an empty host, a forbidden domain code point, or non-ASCII text.
@@ -224,8 +300,9 @@ mod tests {
     }
 
     #[test]
-    fn keeps_a_non_ascii_host_for_another_scheme_ascii_only() {
-        assert!(parse_authority("\u{4f60}\u{597d}", false).is_err());
+    fn encodes_a_non_ascii_host_for_another_scheme() {
+        let parsed = parse_authority("\u{4f60}\u{597d}", false).unwrap();
+        assert_eq!(parsed.host.as_ref(), "%E4%BD%A0%E5%A5%BD");
     }
 
     #[test]

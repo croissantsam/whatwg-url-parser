@@ -13,6 +13,7 @@ mod authority;
 mod path;
 mod percent;
 mod relative;
+mod setters;
 #[cfg(test)]
 mod tests;
 
@@ -240,7 +241,10 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
         let split = authority_and_path
             .find('/')
             .unwrap_or(authority_and_path.len());
-        let parsed = parse_authority(&authority_and_path[..split], special)?;
+        // A `file:` host is a domain, but the rest of the scheme keeps its own
+        // rules.
+        let domain_host = special || &text[..scheme_end] == "file";
+        let parsed = parse_authority(&authority_and_path[..split], domain_host)?;
         text.push_str("//");
         if let Some(user) = parsed.username {
             let start = text.len();

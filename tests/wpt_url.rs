@@ -25,6 +25,8 @@ const PERCENT_DATA: &str = include_str!("url/percent-encoding.json");
 const KNOWN_FAILURES: &str = include_str!("url/known-failures.txt");
 /// The recorded failing domain to ASCII case indices.
 const KNOWN_TOASCII_FAILURES: &str = include_str!("url/known-failures-toascii.txt");
+/// The recorded failing setter case indices.
+const KNOWN_SETTER_FAILURES: &str = include_str!("url/known-failures-setters.txt");
 /// The upstream commit the copied data comes from.
 const WPT_REVISION: &str = include_str!("url/WPT-REVISION");
 
@@ -88,6 +90,116 @@ fn constructor_cases_match_the_recorded_failures() {
 }
 
 #[test]
+fn setter_cases_match_the_recorded_failures() {
+    let json = parse(SETTERS_DATA).expect("the copied setters_tests.json is valid JSON");
+    let Json::Object(groups) = &json else {
+        panic!("setters_tests.json is an object");
+    };
+    let expected = known_indices(KNOWN_SETTER_FAILURES);
+    let mut cases = 0;
+    let mut failing = Vec::new();
+    for (setter, group) in groups {
+        if setter == "comment" {
+            continue;
+        }
+        for entry in group.as_array() {
+            let Json::Object(_) = entry else {
+                continue;
+            };
+            if let Some(detail) = check_setter_case(setter, entry) {
+                failing.push((cases, detail));
+            }
+            cases += 1;
+        }
+    }
+    let actual: BTreeSet<usize> = failing.iter().map(|(index, _)| *index).collect();
+    let mut message = String::new();
+    for index in actual.difference(&expected) {
+        if let Some((_, detail)) = failing.iter().find(|(position, _)| position == index) {
+            message.push_str(&format!("\nnew failure, case {index}: {detail}"));
+        }
+    }
+    for index in expected.difference(&actual) {
+        message.push_str(&format!(
+            "\nunexpected pass, case {index}: remove it from known-failures-setters.txt"
+        ));
+    }
+    assert!(message.is_empty(), "{message}");
+    assert_eq!(cases, SETTERS_CASES, "the copied data has a new case count");
+    assert_eq!(
+        actual.len(),
+        KNOWN_SETTER_FAILURES
+            .lines()
+            .filter(|line| {
+                let line = line.trim();
+                !line.is_empty() && !line.starts_with('#')
+            })
+            .count()
+    );
+}
+
+/// Applies one setter and returns the first difference of its case.
+fn check_setter_case(setter: &str, entry: &Json) -> Option<String> {
+    let href = entry.get("href").and_then(Json::as_str)?;
+    let new_value = entry.get("new_value").and_then(Json::as_str)?;
+    let expected = entry.get("expected")?;
+    let mut url = match Url::parse(href) {
+        Ok(url) => url,
+        Err(error) => return Some(format!("base `{href}` does not parse: {error}")),
+    };
+    match setter {
+        "protocol" => url.set_protocol(new_value),
+        "username" => url.set_username(new_value),
+        "password" => url.set_password(new_value),
+        "host" => url.set_host(new_value),
+        "hostname" => url.set_hostname(new_value),
+        "port" => url.set_port(new_value),
+        "pathname" => url.set_pathname(new_value),
+        "search" => url.set_search(new_value),
+        "hash" => url.set_hash(new_value),
+        "href" => url.set_href(new_value),
+        other => return Some(format!("unknown setter `{other}`")),
+    }
+    let actual = [
+        ("href", url.as_str().to_owned()),
+        ("protocol", format!("{}:", url.scheme())),
+        ("username", url.username().unwrap_or_default().to_owned()),
+        ("password", url.password().unwrap_or_default().to_owned()),
+        ("host", host(&url)),
+        ("hostname", url.host().unwrap_or_default().to_owned()),
+        (
+            "port",
+            url.port().map(|port| port.to_string()).unwrap_or_default(),
+        ),
+        ("pathname", url.path().to_owned()),
+        (
+            "search",
+            match url.query() {
+                Some(query) if !query.is_empty() => format!("?{query}"),
+                _ => String::new(),
+            },
+        ),
+        (
+            "hash",
+            match url.fragment() {
+                Some(fragment) if !fragment.is_empty() => format!("#{fragment}"),
+                _ => String::new(),
+            },
+        ),
+    ];
+    for (field, value) in actual {
+        if let Some(want) = expected.get(field).and_then(Json::as_str) {
+            if want != value {
+                return Some(format!(
+                    "{setter} `{new_value}` on `{href}`: {field}: expected `{want}` got `{value}`"
+                ));
+            }
+        }
+    }
+    None
+}
+
+#[test]
 fn toascii_cases_match_the_recorded_failures() {
     let json = parse(TOASCII_DATA).expect("the copied toascii.json is valid JSON");
     let expected = known_indices(KNOWN_TOASCII_FAILURES);
@@ -144,14 +256,13 @@ fn check_toascii_case(entry: &Json) -> Option<String> {
 }
 
 #[test]
-fn the_skipped_files_keep_their_case_counts() {
-    for (name, text, expected) in [
-        ("setters_tests.json", SETTERS_DATA, SETTERS_CASES),
-        ("percent-encoding.json", PERCENT_DATA, PERCENT_CASES),
-    ] {
-        let json = parse(text).unwrap_or_else(|error| panic!("{name}: {error}"));
-        assert_eq!(count_cases(&json), expected, "{name} case count");
-    }
+fn the_skipped_file_keeps_its_case_count() {
+    let json = parse(PERCENT_DATA).unwrap_or_else(|error| panic!("percent-encoding.json: {error}"));
+    assert_eq!(
+        count_cases(&json),
+        PERCENT_CASES,
+        "percent-encoding.json case count"
+    );
 }
 
 /// Reads the recorded failing case indices.
@@ -206,15 +317,17 @@ fn check_case(entry: &Json) -> Option<String> {
         ("pathname", url.path().to_owned()),
         (
             "search",
-            url.query()
-                .map(|query| format!("?{query}"))
-                .unwrap_or_default(),
+            match url.query() {
+                Some(query) if !query.is_empty() => format!("?{query}"),
+                _ => String::new(),
+            },
         ),
         (
             "hash",
-            url.fragment()
-                .map(|fragment| format!("#{fragment}"))
-                .unwrap_or_default(),
+            match url.fragment() {
+                Some(fragment) if !fragment.is_empty() => format!("#{fragment}"),
+                _ => String::new(),
+            },
         ),
     ];
     for (field, value) in actual {

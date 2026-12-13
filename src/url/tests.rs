@@ -106,6 +106,58 @@ fn rejects_a_numeric_last_label_that_is_not_an_ipv4_address() {
 }
 
 #[test]
+fn sets_every_component() {
+    let mut url = parsed("https://example.test/a/b?q=1#top");
+    url.set_username("me");
+    assert_eq!(url.as_str(), "https://me@example.test/a/b?q=1#top");
+    url.set_password("secret");
+    assert_eq!(url.as_str(), "https://me:secret@example.test/a/b?q=1#top");
+    url.set_port("8080");
+    assert_eq!(
+        url.as_str(),
+        "https://me:secret@example.test:8080/a/b?q=1#top"
+    );
+    url.set_port("");
+    assert_eq!(url.as_str(), "https://me:secret@example.test/a/b?q=1#top");
+    url.set_search("x=1");
+    assert_eq!(url.as_str(), "https://me:secret@example.test/a/b?x=1#top");
+    url.set_hash("next");
+    assert_eq!(url.as_str(), "https://me:secret@example.test/a/b?x=1#next");
+    url.set_protocol("http");
+    assert_eq!(url.as_str(), "http://me:secret@example.test/a/b?x=1#next");
+    url.set_pathname("/c");
+    assert_eq!(url.as_str(), "http://me:secret@example.test/c?x=1#next");
+    url.set_host("other.test:81");
+    assert_eq!(url.as_str(), "http://me:secret@other.test:81/c?x=1#next");
+    url.set_hostname("third.test");
+    assert_eq!(url.as_str(), "http://me:secret@third.test:81/c?x=1#next");
+    url.set_href("mailto:user@example.test");
+    assert_eq!(url.as_str(), "mailto:user@example.test");
+}
+
+#[test]
+fn clears_components_with_an_empty_value() {
+    let mut url = parsed("https://me:secret@example.test:8080/a?q=1#top");
+    url.set_username("");
+    assert_eq!(url.as_str(), "https://:secret@example.test:8080/a?q=1#top");
+    url.set_password("");
+    assert_eq!(url.as_str(), "https://example.test:8080/a?q=1#top");
+    url.set_search("");
+    assert_eq!(url.as_str(), "https://example.test:8080/a#top");
+    url.set_hash("");
+    assert_eq!(url.as_str(), "https://example.test:8080/a");
+}
+
+#[test]
+fn keeps_an_unsupported_scheme_change_unchanged() {
+    let mut url = parsed("a://example.net/");
+    url.set_protocol("http");
+    assert_eq!(url.as_str(), "a://example.net/");
+    url.set_protocol("b:");
+    assert_eq!(url.as_str(), "b://example.net/");
+}
+
+#[test]
 fn removes_dot_segments_in_absolute_urls() {
     assert_eq!(
         parsed("https://example.test/a/./b/../c").as_str(),
@@ -115,11 +167,11 @@ fn removes_dot_segments_in_absolute_urls() {
 }
 
 #[test]
-fn normalizes_percent_escapes() {
+fn keeps_percent_escape_digits() {
     let url = parsed("https://example.test/a%7eb?q=%2f#x%7e");
-    assert_eq!(url.path(), "/a%7Eb");
-    assert_eq!(url.query(), Some("q=%2F"));
-    assert_eq!(url.fragment(), Some("x%7E"));
+    assert_eq!(url.path(), "/a%7eb");
+    assert_eq!(url.query(), Some("q=%2f"));
+    assert_eq!(url.fragment(), Some("x%7e"));
     assert_eq!(parsed("https://example.test/100%").path(), "/100%");
 }
 
