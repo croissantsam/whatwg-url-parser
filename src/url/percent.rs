@@ -13,43 +13,131 @@ pub(super) enum Set {
     Userinfo,
 }
 
+/// The action that the encoder takes for one byte.
+const COPY: u8 = 0;
+const ESCAPE: u8 = 1;
+const PERCENT: u8 = 2;
+const SLASH: u8 = 3;
+
 /// Normalizes and encodes `input`, and appends the result to `output`.
+///
+/// Bytes that need no escape are copied in one run, not one by one, and a
+/// lookup table chooses the action for every byte.
 pub(super) fn encode_into(output: &mut String, input: &str, set: Set) {
+    let actions = table(set);
     let bytes = input.as_bytes();
     let mut index = 0;
+    let mut run_start = 0;
     while index < bytes.len() {
+        let mut offset = 0;
+        while index + offset < bytes.len() && actions[bytes[index + offset] as usize] == COPY {
+            offset += 1;
+        }
+        if index + offset == bytes.len() {
+            break;
+        }
+        index += offset;
         let byte = bytes[index];
-        if byte == b'%' {
-            match hex_pair(bytes, index + 1) {
-                Some(value) => {
+        match actions[byte as usize] {
+            PERCENT => {
+                if let Some(value) = hex_pair(bytes, index + 1) {
+                    flush(output, input, run_start, index);
                     output.push('%');
                     output.push(hex_digit(value >> 4));
                     output.push(hex_digit(value & 0x0F));
                     index += 3;
-                }
-                None => {
+                    run_start = index;
+                } else {
                     // A lone `%` is not an escape. Keep it, as URL parsers do.
-                    output.push('%');
                     index += 1;
                 }
             }
-            continue;
+            SLASH => {
+                flush(output, input, run_start, index);
+                output.push('/');
+                index += 1;
+                run_start = index;
+            }
+            ESCAPE => {
+                flush(output, input, run_start, index);
+                if byte.is_ascii() {
+                    push_escape(output, byte);
+                    index += 1;
+                } else {
+                    let width = utf8_width(byte);
+                    for offset in 0..width {
+                        push_escape(output, bytes[index + offset]);
+                    }
+                    index += width;
+                }
+                run_start = index;
+            }
+            _ => index += 1,
         }
-        if matches!(set, Set::Path { special: true }) && byte == b'\\' {
-            output.push('/');
-            index += 1;
-            continue;
-        }
-        if should_encode(byte, set) || !byte.is_ascii() {
-            push_escape(output, byte);
-        } else {
-            output.push(char::from(byte));
-        }
-        index += 1;
+    }
+    flush(output, input, run_start, bytes.len());
+}
+
+/// Copies the bytes between two escape points in one operation.
+fn flush(output: &mut String, input: &str, start: usize, end: usize) {
+    if start < end {
+        output.push_str(&input[start..end]);
     }
 }
 
-fn should_encode(byte: u8, set: Set) -> bool {
+/// Returns the number of bytes of the UTF-8 character that starts at `byte`.
+fn utf8_width(byte: u8) -> usize {
+    if byte >= 0xF0 {
+        4
+    } else if byte >= 0xE0 {
+        3
+    } else if byte >= 0xC0 {
+        2
+    } else {
+        1
+    }
+}
+
+/// Returns the action table for a component.
+fn table(set: Set) -> &'static [u8; 256] {
+    match set {
+        Set::Path { special: true } => &PATH_SPECIAL,
+        Set::Path { special: false } => &PATH_PLAIN,
+        Set::Query { special: true } => &QUERY_SPECIAL,
+        Set::Query { special: false } => &QUERY_PLAIN,
+        Set::Fragment => &FRAGMENT,
+        Set::Userinfo => &USERINFO,
+    }
+}
+
+/// Builds the action table of one component.
+const fn build_table(set: Set) -> [u8; 256] {
+    let mut table = [COPY; 256];
+    let mut index = 0;
+    while index < 256 {
+        let byte = index as u8;
+        table[index] = if byte == b'%' {
+            PERCENT
+        } else if matches!(set, Set::Path { special: true }) && byte == b'\\' {
+            SLASH
+        } else if byte >= 0x80 || should_encode(byte, set) {
+            ESCAPE
+        } else {
+            COPY
+        };
+        index += 1;
+    }
+    table
+}
+
+static PATH_SPECIAL: [u8; 256] = build_table(Set::Path { special: true });
+static PATH_PLAIN: [u8; 256] = build_table(Set::Path { special: false });
+static QUERY_SPECIAL: [u8; 256] = build_table(Set::Query { special: true });
+static QUERY_PLAIN: [u8; 256] = build_table(Set::Query { special: false });
+static FRAGMENT: [u8; 256] = build_table(Set::Fragment);
+static USERINFO: [u8; 256] = build_table(Set::Userinfo);
+
+const fn should_encode(byte: u8, set: Set) -> bool {
     if byte <= 0x20 || byte == 0x7F {
         return true;
     }
@@ -98,17 +186,23 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-fn hex_digit(value: u8) -> char {
-    char::from(match value {
+const fn hex_byte(value: u8) -> u8 {
+    match value {
         0..=9 => b'0' + value,
         _ => b'A' + (value - 10),
-    })
+    }
 }
 
+fn hex_digit(value: u8) -> char {
+    char::from(hex_byte(value))
+}
+
+/// Every escape, three bytes each, so an escape costs one append.
+static HEX: &str = "%00%01%02%03%04%05%06%07%08%09%0A%0B%0C%0D%0E%0F%10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F%20%21%22%23%24%25%26%27%28%29%2A%2B%2C%2D%2E%2F%30%31%32%33%34%35%36%37%38%39%3A%3B%3C%3D%3E%3F%40%41%42%43%44%45%46%47%48%49%4A%4B%4C%4D%4E%4F%50%51%52%53%54%55%56%57%58%59%5A%5B%5C%5D%5E%5F%60%61%62%63%64%65%66%67%68%69%6A%6B%6C%6D%6E%6F%70%71%72%73%74%75%76%77%78%79%7A%7B%7C%7D%7E%7F%80%81%82%83%84%85%86%87%88%89%8A%8B%8C%8D%8E%8F%90%91%92%93%94%95%96%97%98%99%9A%9B%9C%9D%9E%9F%A0%A1%A2%A3%A4%A5%A6%A7%A8%A9%AA%AB%AC%AD%AE%AF%B0%B1%B2%B3%B4%B5%B6%B7%B8%B9%BA%BB%BC%BD%BE%BF%C0%C1%C2%C3%C4%C5%C6%C7%C8%C9%CA%CB%CC%CD%CE%CF%D0%D1%D2%D3%D4%D5%D6%D7%D8%D9%DA%DB%DC%DD%DE%DF%E0%E1%E2%E3%E4%E5%E6%E7%E8%E9%EA%EB%EC%ED%EE%EF%F0%F1%F2%F3%F4%F5%F6%F7%F8%F9%FA%FB%FC%FD%FE%FF";
+
 fn push_escape(output: &mut String, byte: u8) {
-    output.push('%');
-    output.push(hex_digit(byte >> 4));
-    output.push(hex_digit(byte & 0x0F));
+    let start = byte as usize * 3;
+    output.push_str(&HEX[start..start + 3]);
 }
 
 #[cfg(test)]

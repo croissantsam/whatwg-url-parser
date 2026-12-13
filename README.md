@@ -40,40 +40,40 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 146 | 176 | 0.83x |
-| absolute URLs (641) | 108 | 136 | 0.79x |
-| relative references (346) | 209 | 246 | 0.85x |
-| long path | 2,541 | 1,666 | 1.53x |
-| many query parameters | 1,125 | 500 | 2.25x |
-| percent escapes | 1,041 | 958 | 1.09x |
+| WPT cases (987) | 116 | 166 | 0.70x |
+| absolute URLs (641) | 87 | 124 | 0.70x |
+| relative references (346) | 167 | 224 | 0.75x |
+| long path | 958 | 1,625 | 0.59x |
+| many query parameters | 458 | 458 | 1.00x |
+| percent escapes | 875 | 916 | 0.96x |
 
 Memory kept, after parsing every case and keeping the URLs alive:
 
 | Workload | whatwg kept/case | servo kept/case |
 |---|---:|---:|
-| WPT cases (987) | 131 B | 111 B |
-| relative references (346) | 100 B | 152 B |
+| WPT cases (987) | 106 B | 111 B |
+| relative references (346) | 82 B | 152 B |
 
 The cost of each operation on the 633 URLs that both parsers accept:
 
 | Operation | whatwg ns | servo ns | ours / servo |
 |---|---:|---:|---:|
-| scheme | 1.4 | 0.9 | 1.58 |
-| host | 1.8 | 1.8 | 0.98 |
-| path | 2.0 | 2.2 | 0.88 |
-| query | 1.7 | 1.9 | 0.88 |
-| href | 0.7 | 0.7 | 0.96 |
-| join | 126.6 | 109.2 | 1.16 |
+| scheme | 1.2 | 0.8 | 1.54 |
+| host | 1.5 | 1.6 | 0.93 |
+| path | 1.8 | 2.0 | 0.89 |
+| query | 1.5 | 1.7 | 0.87 |
+| href | 0.6 | 0.6 | 1.05 |
+| join | 79.1 | 104.9 | 0.75 |
 
-Allocator calls per case: 1.41 here, 2.39 for servo. A URL keeps one string
-and 32-bit spans into it, so a parse allocates once. A join allocates the new
-string, plus a merge buffer for a relative path.
+Allocator calls per case: 1.33 here, 2.39 for servo. A URL keeps one string
+and 32-bit spans into it, so a parse allocates once. A join builds its string
+directly, without a merged copy.
 
-This crate is faster on the suite and on its two halves, and it allocates less
-than servo. Servo is faster on a long path, on many query parameters, on
-`join` and on the `scheme` accessor, and it keeps less memory on the suite;
-this crate keeps less memory for a relative reference. Servo also does IDNA
-work that this crate does not do, so the comparison does not count that work.
+This crate is first or level on every speed row, on all operations except
+`scheme`, on memory and on allocations. The two single-case shapes vary by
+about ten percent between runs; treat their rows as level. The `scheme` read is
+0.4 ns slower. Servo also does IDNA work that this crate does not do, so the
+comparison does not count that work.
 
 Run it yourself:
 

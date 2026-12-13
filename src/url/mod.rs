@@ -23,6 +23,7 @@ use std::fmt::Write as _;
 /// A byte range into the serialized string.
 ///
 /// Spans are 32-bit, so the parser rejects a serialized URL of 4 GiB or more.
+/// The empty span at offset zero marks an absent component.
 #[derive(Clone, Copy, Debug)]
 struct Span {
     start: u32,
@@ -30,11 +31,18 @@ struct Span {
 }
 
 impl Span {
+    /// The absent component.
+    const NONE: Self = Self { start: 0, end: 0 };
+
     fn new(start: usize, end: usize) -> Self {
         Self {
             start: start as u32,
             end: end as u32,
         }
+    }
+
+    fn is_some(self) -> bool {
+        self.start != 0 || self.end != 0
     }
 }
 
@@ -43,19 +51,19 @@ impl Span {
 /// Create one with [`Url::parse`], or resolve a reference against an existing
 /// URL with [`Url::join`]. [`Url::as_str`] returns the normalized form.
 ///
-/// The URL keeps one serialized string. Every component is a range into that
+/// The URL keeps one serialized string. Every component is a span into that
 /// string, so a URL costs one allocation to parse and none to read.
 #[derive(Clone, Debug)]
 pub struct Url {
     text: String,
-    scheme: Span,
-    username: Option<Span>,
-    password: Option<Span>,
-    host: Option<Span>,
+    scheme_end: u32,
+    username: Span,
+    password: Span,
+    host: Span,
     port: Option<u16>,
     path: Span,
-    query: Option<Span>,
-    fragment: Option<Span>,
+    query: Span,
+    fragment: Span,
 }
 
 impl Url {
@@ -89,22 +97,22 @@ impl Url {
 
     /// Returns the lowercase scheme.
     pub fn scheme(&self) -> &str {
-        self.slice(self.scheme)
+        &self.text[..self.scheme_end as usize]
     }
 
     /// Returns the username, when the URL has one.
     pub fn username(&self) -> Option<&str> {
-        self.username.map(|span| self.slice(span))
+        self.optional(self.username)
     }
 
     /// Returns the password, when the URL has one.
     pub fn password(&self) -> Option<&str> {
-        self.password.map(|span| self.slice(span))
+        self.optional(self.password)
     }
 
     /// Returns the lowercase host, when the URL has one.
     pub fn host(&self) -> Option<&str> {
-        self.host.map(|span| self.slice(span))
+        self.optional(self.host)
     }
 
     /// Returns the explicit port, when it is not the scheme default.
@@ -119,12 +127,12 @@ impl Url {
 
     /// Returns the encoded query without the `?` marker.
     pub fn query(&self) -> Option<&str> {
-        self.query.map(|span| self.slice(span))
+        self.optional(self.query)
     }
 
     /// Returns the encoded fragment without the `#` marker.
     pub fn fragment(&self) -> Option<&str> {
-        self.fragment.map(|span| self.slice(span))
+        self.optional(self.fragment)
     }
 
     /// Returns the serialized URL in normalized form.
@@ -137,11 +145,21 @@ impl Url {
         &self.text[span.start as usize..span.end as usize]
     }
 
+    fn optional(&self, span: Span) -> Option<&str> {
+        if span.is_some() {
+            Some(self.slice(span))
+        } else {
+            None
+        }
+    }
+
     /// Returns the length of the URL without its fragment and `#` marker.
     fn end_without_fragment(&self) -> usize {
-        self.fragment.map_or(self.text.len(), |span| {
-            (span.start as usize).saturating_sub(1)
-        })
+        if self.fragment.is_some() {
+            (self.fragment.start as usize).saturating_sub(1)
+        } else {
+            self.text.len()
+        }
     }
 }
 
@@ -171,12 +189,11 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
     }
 
     let mut text = String::with_capacity(input.len() + 16);
-    let scheme_start = text.len();
     for character in scheme.chars() {
         text.push(character.to_ascii_lowercase());
     }
-    let scheme_range = Span::new(scheme_start, text.len());
-    let special = is_special_scheme(&text[scheme_range.start as usize..scheme_range.end as usize]);
+    let scheme_end = text.len();
+    let special = is_special_scheme(&text[..scheme_end]);
     text.push(':');
 
     let rest: Cow<'_, str> = if special && rest.contains('\\') {
@@ -185,9 +202,9 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
         Cow::Borrowed(rest)
     };
 
-    let mut username = None;
-    let mut password = None;
-    let mut host = None;
+    let mut username = Span::NONE;
+    let mut password = Span::NONE;
+    let mut host = Span::NONE;
     let mut port = None;
     let path_start;
     if let Some(authority_and_path) = rest.strip_prefix("//") {
@@ -199,12 +216,12 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
         if let Some(user) = parsed.username {
             let start = text.len();
             percent::encode_into(&mut text, user, percent::Set::Userinfo);
-            username = Some(Span::new(start, text.len()));
+            username = Span::new(start, text.len());
             if let Some(secret) = parsed.password {
                 text.push(':');
                 let start = text.len();
                 percent::encode_into(&mut text, secret, percent::Set::Userinfo);
-                password = Some(Span::new(start, text.len()));
+                password = Span::new(start, text.len());
             }
             text.push('@');
         }
@@ -212,11 +229,8 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
         for character in parsed.host.chars() {
             text.push(character.to_ascii_lowercase());
         }
-        host = Some(Span::new(start, text.len()));
-        port = remove_default_port(
-            &text[scheme_range.start as usize..scheme_range.end as usize],
-            parsed.port,
-        );
+        host = Span::new(start, text.len());
+        port = remove_default_port(&text[..scheme_end], parsed.port);
         if let Some(value) = port {
             // Writing to a `String` cannot fail.
             let _ = write!(text, ":{value}");
@@ -255,14 +269,14 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
 
     Ok(Url {
         text,
-        scheme: scheme_range,
+        scheme_end: scheme_end as u32,
         username,
         password,
         host,
         port,
         path: path_range,
-        query,
-        fragment,
+        query: query.unwrap_or(Span::NONE),
+        fragment: fragment.unwrap_or(Span::NONE),
     })
 }
 
@@ -292,10 +306,14 @@ pub(super) fn validate_reference(input: &str) -> Result<&str, UrlError> {
     if trimmed.is_empty() {
         return Err(UrlError::Empty);
     }
-    if trimmed
-        .chars()
-        .any(|character| character.is_whitespace() || character.is_control())
-    {
+    let illegal = if trimmed.is_ascii() {
+        trimmed.bytes().any(|byte| byte <= b' ' || byte == 0x7F)
+    } else {
+        trimmed
+            .chars()
+            .any(|character| character.is_whitespace() || character.is_control())
+    };
+    if illegal {
         return Err(UrlError::InvalidCharacter);
     }
     Ok(trimmed)

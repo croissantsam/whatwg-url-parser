@@ -52,14 +52,14 @@ impl Url {
             });
             return Ok(Self {
                 text,
-                scheme: self.scheme,
+                scheme_end: self.scheme_end,
                 username: self.username,
                 password: self.password,
                 host: self.host,
                 port: self.port,
                 path: self.path,
                 query: self.query,
-                fragment,
+                fragment: fragment.unwrap_or(Span::NONE),
             });
         }
 
@@ -70,31 +70,30 @@ impl Url {
         }
 
         let mut text = String::with_capacity(self.text.len() + input.len() + 16);
-        let scheme_start = text.len();
         text.push_str(self.scheme());
-        let scheme = Span::new(scheme_start, text.len());
+        let scheme_end = text.len() as u32;
         text.push(':');
 
-        let mut username = None;
-        let mut password = None;
-        let mut host = None;
-        if let Some(base_host) = self.host {
+        let mut username = Span::NONE;
+        let mut password = Span::NONE;
+        let mut host = Span::NONE;
+        if self.host.is_some() {
             text.push_str("//");
-            if let Some(user) = self.username {
+            if self.username.is_some() {
                 let start = text.len();
-                text.push_str(self.slice(user));
-                username = Some(Span::new(start, text.len()));
-                if let Some(secret) = self.password {
+                text.push_str(self.slice(self.username));
+                username = Span::new(start, text.len());
+                if self.password.is_some() {
                     text.push(':');
                     let start = text.len();
-                    text.push_str(self.slice(secret));
-                    password = Some(Span::new(start, text.len()));
+                    text.push_str(self.slice(self.password));
+                    password = Span::new(start, text.len());
                 }
                 text.push('@');
             }
             let start = text.len();
-            text.push_str(self.slice(base_host));
-            host = Some(Span::new(start, text.len()));
+            text.push_str(self.slice(self.host));
+            host = Span::new(start, text.len());
             if let Some(value) = self.port {
                 // Writing to a `String` cannot fail.
                 let _ = write!(text, ":{value}");
@@ -106,6 +105,8 @@ impl Url {
             text.push_str(self.path());
         } else if path_part.starts_with('/') {
             path::write(&mut text, path_part, special);
+        } else if self.host.is_some() {
+            path::write_joined(&mut text, self.path(), path_part, special);
         } else {
             let merged = path::merge(self.path(), path_part);
             path::write(&mut text, &merged, special);
@@ -117,15 +118,19 @@ impl Url {
                 text.push('?');
                 let start = text.len();
                 percent::encode_into(&mut text, value, Set::Query { special });
-                Some(Span::new(start, text.len()))
-            }
-            None if path_part.is_empty() => self.query.map(|span| {
-                text.push('?');
-                let start = text.len();
-                text.push_str(self.slice(span));
                 Span::new(start, text.len())
-            }),
-            None => None,
+            }
+            None if path_part.is_empty() => {
+                if self.query.is_some() {
+                    text.push('?');
+                    let start = text.len();
+                    text.push_str(self.slice(self.query));
+                    Span::new(start, text.len())
+                } else {
+                    Span::NONE
+                }
+            }
+            None => Span::NONE,
         };
 
         let fragment = fragment.map(|value| {
@@ -140,14 +145,14 @@ impl Url {
 
         Ok(Self {
             text,
-            scheme,
+            scheme_end,
             username,
             password,
             host,
             port: self.port,
             path,
             query,
-            fragment,
+            fragment: fragment.unwrap_or(Span::NONE),
         })
     }
 
@@ -155,14 +160,14 @@ impl Url {
     fn without_fragment(&self) -> Self {
         Self {
             text: self.text[..self.end_without_fragment()].to_owned(),
-            scheme: self.scheme,
+            scheme_end: self.scheme_end,
             username: self.username,
             password: self.password,
             host: self.host,
             port: self.port,
             path: self.path,
             query: self.query,
-            fragment: None,
+            fragment: Span::NONE,
         }
     }
 }
