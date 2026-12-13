@@ -1,0 +1,222 @@
+//! Unit tests for URL parsing, normalization and resolution.
+
+use super::{Url, UrlError};
+
+fn parsed(input: &str) -> Url {
+    Url::parse(input).expect("test URL should parse")
+}
+
+#[test]
+fn normalizes_special_urls() {
+    let url = parsed(" HTTPS://User:Pass@Example.COM:443/a/b?q=1#top ");
+    assert_eq!(url.scheme(), "https");
+    assert_eq!(url.username(), Some("User"));
+    assert_eq!(url.password(), Some("Pass"));
+    assert_eq!(url.host(), Some("example.com"));
+    assert_eq!(url.port(), None);
+    assert_eq!(url.path(), "/a/b");
+    assert_eq!(url.query(), Some("q=1"));
+    assert_eq!(url.fragment(), Some("top"));
+    assert_eq!(url.as_str(), "https://User:Pass@example.com/a/b?q=1#top");
+}
+
+#[test]
+fn adds_empty_paths_and_keeps_ports() {
+    let url = parsed("http://example.test:8080");
+    assert_eq!(url.path(), "/");
+    assert_eq!(url.port(), Some(8080));
+    assert_eq!(url.to_string(), "http://example.test:8080/");
+}
+
+#[test]
+fn supports_non_authority_urls() {
+    let about = parsed("ABOUT:blank");
+    assert_eq!(about.scheme(), "about");
+    assert_eq!(about.host(), None);
+    assert_eq!(about.path(), "blank");
+
+    let mail = parsed("mailto:user@example.test");
+    assert_eq!(mail.path(), "user@example.test");
+}
+
+#[test]
+fn supports_ipv6_hosts() {
+    let url = parsed("http://[2001:DB8::1]:80/path");
+    assert_eq!(url.host(), Some("[2001:db8::1]"));
+    assert_eq!(url.port(), None);
+}
+
+#[test]
+fn removes_dot_segments_in_absolute_urls() {
+    assert_eq!(
+        parsed("https://example.test/a/./b/../c").as_str(),
+        "https://example.test/a/c"
+    );
+    assert_eq!(parsed("https://example.test/a/..").path(), "/");
+}
+
+#[test]
+fn normalizes_percent_escapes() {
+    let url = parsed("https://example.test/a%7eb?q=%2f#x%7e");
+    assert_eq!(url.path(), "/a%7Eb");
+    assert_eq!(url.query(), Some("q=%2F"));
+    assert_eq!(url.fragment(), Some("x%7E"));
+    assert_eq!(parsed("https://example.test/100%").path(), "/100%");
+}
+
+#[test]
+fn rejects_invalid_urls() {
+    for value in [
+        "",
+        "   ",
+        "relative/path",
+        "1http://example.test",
+        "http://",
+        "http://example.test:bad",
+        "http://example.test:80:90",
+        "http://exa mple.test",
+        "http://[2001:db8::1",
+        "http:no-authority",
+    ] {
+        assert!(
+            Url::parse(value).is_err(),
+            "URL should be invalid: {value:?}"
+        );
+    }
+    assert_eq!(Url::parse(""), Err(UrlError::Empty));
+    assert_eq!(Url::parse("relative"), Err(UrlError::MissingScheme));
+    assert_eq!(Url::parse("1http:x"), Err(UrlError::InvalidScheme));
+}
+
+#[test]
+fn resolves_relative_paths() {
+    let base = parsed("https://example.test/a/b/c?q=1#top");
+    assert_eq!(
+        base.join("d").unwrap().as_str(),
+        "https://example.test/a/b/d"
+    );
+    assert_eq!(
+        base.join("../d").unwrap().as_str(),
+        "https://example.test/a/d"
+    );
+    assert_eq!(
+        base.join("./d").unwrap().as_str(),
+        "https://example.test/a/b/d"
+    );
+    assert_eq!(base.join("../../../../d").unwrap().path(), "/d");
+    assert_eq!(
+        base.join("").unwrap().as_str(),
+        "https://example.test/a/b/c?q=1"
+    );
+    assert_eq!(base.join("d").unwrap().query(), None);
+}
+
+#[test]
+fn resolves_absolute_paths_and_hosts() {
+    let base = parsed("https://example.test/a/b?q=1");
+    assert_eq!(
+        base.join("/x/y").unwrap().as_str(),
+        "https://example.test/x/y"
+    );
+    assert_eq!(
+        base.join("//other.test/z").unwrap().as_str(),
+        "https://other.test/z"
+    );
+    assert_eq!(base.join("//other.test").unwrap().path(), "/");
+    assert_eq!(
+        base.join("http://plain.test/p").unwrap().as_str(),
+        "http://plain.test/p"
+    );
+}
+
+#[test]
+fn resolves_queries_and_fragments() {
+    let base = parsed("https://example.test/a/b?q=1#top");
+    assert_eq!(
+        base.join("?q=2").unwrap().as_str(),
+        "https://example.test/a/b?q=2"
+    );
+    assert_eq!(
+        base.join("#next").unwrap().as_str(),
+        "https://example.test/a/b?q=1#next"
+    );
+    assert_eq!(base.join("#").unwrap().fragment(), Some(""));
+    assert_eq!(
+        base.join("c?x=1#y").unwrap().as_str(),
+        "https://example.test/a/c?x=1#y"
+    );
+}
+
+#[test]
+fn encodes_resolved_components() {
+    let base = parsed("https://example.test/a/");
+    assert_eq!(base.join("caf\u{e9}").unwrap().path(), "/a/caf%C3%A9");
+    assert_eq!(base.join("b{1}").unwrap().path(), "/a/b%7B1%7D");
+    assert_eq!(base.join("?q=\u{e9}").unwrap().query(), Some("q=%C3%A9"));
+    assert_eq!(base.join("#\u{e9}").unwrap().fragment(), Some("%C3%A9"));
+}
+
+#[test]
+fn normalizes_backslashes_for_special_schemes() {
+    let base = parsed("https://example.test/a/b");
+    assert_eq!(
+        base.join("..\\..\\x").unwrap().as_str(),
+        "https://example.test/x"
+    );
+}
+
+#[test]
+fn resolves_against_opaque_bases() {
+    let base = parsed("about:blank");
+    assert_eq!(base.join("#top").unwrap().as_str(), "about:blank#top");
+    assert_eq!(base.join("?q").unwrap().as_str(), "about:blank?q");
+    assert_eq!(base.join("other").unwrap().as_str(), "about:other");
+}
+
+#[test]
+fn rejects_bad_references() {
+    let base = parsed("https://example.test/a");
+    assert_eq!(base.join("a b"), Err(UrlError::InvalidCharacter));
+    assert_eq!(base.join("//"), Err(UrlError::InvalidHost));
+    assert_eq!(base.join("http://"), Err(UrlError::InvalidHost));
+
+    let relative = base.join("1http:x").unwrap();
+    assert_eq!(relative.path(), "/1http:x");
+}
+
+#[test]
+fn parses_with_a_base() {
+    assert_eq!(
+        Url::parse_with_base(Some("https://example.test/a/b"), "../c")
+            .unwrap()
+            .as_str(),
+        "https://example.test/c"
+    );
+    assert_eq!(
+        Url::parse_with_base(Some("https://example.test/a"), "http://other.test/x")
+            .unwrap()
+            .as_str(),
+        "http://other.test/x"
+    );
+    assert_eq!(
+        Url::parse_with_base(None, "https://example.test/a")
+            .unwrap()
+            .as_str(),
+        "https://example.test/a"
+    );
+    assert!(Url::parse_with_base(Some("https://example.test/"), "http://").is_err());
+}
+
+#[test]
+fn drops_tabs_newlines_and_surrounding_controls() {
+    assert_eq!(
+        Url::parse_with_base(Some("http://example.org/foo/bar"), "http://example\t.\norg")
+            .unwrap()
+            .as_str(),
+        "http://example.org/"
+    );
+    assert_eq!(
+        parsed("\u{0000} http://example.test/ \u{001F}").as_str(),
+        "http://example.test/"
+    );
+}

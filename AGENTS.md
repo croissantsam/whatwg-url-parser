@@ -1,0 +1,105 @@
+# url-parser
+
+## Responsibility
+
+URL parsing, normalization and relative resolution. One job: turn an input
+string and an optional base URL into a normalized URL, or an error. No I/O, no
+network, no document and no engine policy belongs here.
+
+This crate is a brick of the project: one spec area, one suite, no engine
+dependency. It lives in its own repository, the workspace uses it by path, and
+it publishes on crates.io.
+
+## Public API
+
+- `Url`: the parsed URL. `parse` reads an absolute URL, `join` resolves a
+  reference against it, and `parse_with_base` is the URL constructor.
+- `Url::scheme`, `username`, `password`, `host`, `port`, `path`, `query`,
+  `fragment`: the components, in their normalized form.
+- `Url::as_str`: the serialized URL, and `Display` does the same.
+- `UrlError`: the typed error. `Empty`, `MissingScheme`, `InvalidScheme`,
+  `MissingAuthority`, `InvalidHost`, `InvalidPort`, `InvalidCharacter`.
+
+Everything else is private to the crate.
+
+## Module layout
+
+| File | Responsibility |
+|---|---|
+| `src/lib.rs` | Crate docs and re-exports |
+| `src/url/mod.rs` | `Url`, `UrlError`, the parser entry, preprocessing |
+| `src/url/authority.rs` | Userinfo, host and port |
+| `src/url/path.rs` | Path merging and dot-segment removal |
+| `src/url/percent.rs` | Percent-encoding normalization by component |
+| `src/url/relative.rs` | Resolution of a reference against a base |
+| `src/url/tests.rs` | Unit tests |
+
+## Invariants
+
+- Input is preprocessed before parsing: leading and trailing C0 controls and
+  spaces are removed, and every ASCII tab, line feed and carriage return is
+  dropped, even inside a component.
+- The scheme is lowercase. The host is lowercase.
+- A port equal to the scheme default is dropped. A non-default port stays.
+- Dot segments are removed, and empty segments stay, so `/a//b` keeps its
+  double slash.
+- Percent escapes are uppercase. A lone `%` is kept as data.
+- Bytes that a component does not allow are percent-encoded, and every byte
+  above ASCII is encoded as UTF-8.
+- `join` keeps the base scheme and authority for a relative reference, and
+  takes the new ones for a scheme-relative or absolute reference.
+- A base that does not parse is an error, not a panic.
+- No `unwrap` or `expect` in production paths. The crate forbids `unsafe`.
+- No dependencies. Do not add one while the standard library covers the need.
+
+## The suite
+
+The suite is `url/` of the Web Platform Tests. The case files are copied
+unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
+`cargo test` runs them here. The Zip workspace runs the same suite through
+`zip-wpt-url`.
+
+- `url/resources/urltestdata.json`: the URL constructor cases. 987 cases.
+- `url/resources/setters_tests.json`: the `URL` setters. 284 cases, skipped
+  until the setters exist.
+- `url/resources/toascii.json`: the domain to ASCII conversion. 87 cases,
+  skipped until IDNA exists.
+- `url/resources/percent-encoding.json`: encoding after a legacy encoding. 8
+  cases, skipped until the encoders exist.
+
+The case files are upstream data. Never edit one. The constructor cases run
+against `tests/url/known-failures.txt`, which lists the zero-based index of
+every known failure: 516 of 987 today. A new failure fails the test, and so does
+a listed case that starts to pass; remove the entry and raise the count in this
+file and in the README. The Zip workspace keeps its own record in
+`tests/zip-expectations/wpt.url.expectations`.
+
+## Dependencies
+
+None. Never depend on `zip-dom`, `zip-engine`, `zip-ffi` or shell code. A brick
+may depend on another published brick, never on the engine.
+
+## Tests
+
+```sh
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo doc --no-deps
+```
+
+Unit tests live in `src/url/tests.rs`. The suite is `tests/wpt_url.rs`, with the
+JSON reader in `tests/support/json.rs`. Work test-first (§16): write the failing
+test, then the change. A case in the WPT files is the test when it covers the
+behavior.
+
+## Publishing
+
+`Cargo.toml` carries the metadata a release needs. Check a release without
+uploading it:
+
+```sh
+cargo publish --dry-run
+```
+
+A published version never changes. Raise `version` and publish again. Keep the
+public API stable between releases.

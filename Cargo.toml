@@ -1,0 +1,26 @@
+[package]
+name = "url-parser"
+description = "A WHATWG URL parser with relative resolution."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+readme = "README.md"
+keywords = ["url", "whatwg", "parser"]
+categories = ["parser-implementations", "web-programming"]
+include = [
+    "/src",
+    "/tests/url",
+    "/tests/support",
+    "/tests/wpt_url.rs",
+    "/README.md",
+    "/LICENSE",
+    "/AGENTS.md",
+]
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = "warn"
