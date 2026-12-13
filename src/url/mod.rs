@@ -136,6 +136,35 @@ impl Url {
         self.optional(self.fragment)
     }
 
+    /// Returns the origin of the URL, or `None` when the origin is opaque,
+    /// which the URL Standard writes as `null`.
+    ///
+    /// A special scheme reports its tuple, so `https://example.test:8443/a`
+    /// gives `https://example.test:8443`. A `blob:` URL reports the origin of
+    /// the URL in its path when that URL uses `http:` or `https:`. Every other
+    /// scheme has an opaque origin, and so does a `blob:` URL whose path is not
+    /// an `http:` or `https:` URL.
+    pub fn origin(&self) -> Option<String> {
+        match self.scheme() {
+            "http" | "https" | "ws" | "wss" | "ftp" => {
+                let mut origin = format!("{}://", self.scheme());
+                origin.push_str(self.host().unwrap_or_default());
+                if let Some(port) = self.port {
+                    origin.push(':');
+                    origin.push_str(&port.to_string());
+                }
+                Some(origin)
+            }
+            "blob" => {
+                let inner = Self::parse(self.path()).ok()?;
+                matches!(inner.scheme(), "http" | "https")
+                    .then(|| inner.origin())
+                    .flatten()
+            }
+            _ => None,
+        }
+    }
+
     /// Returns the serialized URL in normalized form.
     pub fn as_str(&self) -> &str {
         &self.text

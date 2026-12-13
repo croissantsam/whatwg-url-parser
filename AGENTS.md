@@ -56,6 +56,9 @@ Everything else is private to the crate.
 - A non-special URL whose path starts with `/` has a normal path, so its dot
   segments are removed. When that path starts with `//`, the text holds a `/.`
   marker and the path span starts after it.
+- `origin()` gives the tuple of a special URL, and the origin of the inner
+  `http:` or `https:` URL of a `blob:` URL. Any other origin is opaque, which
+  the method reports as `None`.
 - The scheme is lowercase. A special-scheme host is lowercased, percent
   escapes in it are decoded, and a non-ASCII name goes through IDNA.
 - `domain_to_ascii` is public. An ASCII name is lowercased without IDNA, so an
@@ -101,7 +104,7 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 10 of 987 today. The setter cases run against
+every known failure: 8 of 987 today. The setter cases run against
 `tests/url/known-failures-setters.txt`: 12 of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to

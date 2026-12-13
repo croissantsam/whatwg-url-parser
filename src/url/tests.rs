@@ -248,6 +248,28 @@ fn keeps_opaque_hosts_as_written() {
 }
 
 #[test]
+fn reports_the_origin_of_a_blob_url() {
+    let origin = |input: &str| parsed(input).origin();
+    assert_eq!(
+        origin("https://example.test/a").as_deref(),
+        Some("https://example.test")
+    );
+    assert_eq!(
+        origin("blob:https://example.com:443/").as_deref(),
+        Some("https://example.com")
+    );
+    assert_eq!(
+        origin("blob:http://example.org:88/").as_deref(),
+        Some("http://example.org:88")
+    );
+    assert_eq!(origin("blob:ftp://example.test/path"), None);
+    assert_eq!(origin("blob:blob:https://example.test/"), None);
+    assert_eq!(origin("blob:not a url"), None);
+    assert_eq!(origin("data:text/html,x"), None);
+    assert_eq!(origin("file:///C:/a"), None);
+}
+
+#[test]
 fn protects_a_path_that_starts_with_two_slashes() {
     let url = parsed("non-spec:/.//");
     assert_eq!(url.as_str(), "non-spec:/.//");

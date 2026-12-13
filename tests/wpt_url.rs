@@ -304,7 +304,7 @@ fn check_case(entry: &Json) -> Option<String> {
     };
     let actual = [
         ("href", url.as_str().to_owned()),
-        ("origin", origin(&url)),
+        ("origin", url.origin().unwrap_or_else(|| "null".to_owned())),
         ("protocol", format!("{}:", url.scheme())),
         ("username", url.username().unwrap_or_default().to_owned()),
         ("password", url.password().unwrap_or_default().to_owned()),
@@ -351,22 +351,6 @@ fn host(url: &Url) -> String {
         host.push_str(&port.to_string());
     }
     host
-}
-
-/// The origin, as the `origin` member reports it.
-fn origin(url: &Url) -> String {
-    match url.scheme() {
-        "http" | "https" | "ws" | "wss" | "ftp" => {
-            let mut origin = format!("{}://", url.scheme());
-            origin.push_str(url.host().unwrap_or_default());
-            if let Some(port) = url.port() {
-                origin.push(':');
-                origin.push_str(&port.to_string());
-            }
-            origin
-        }
-        _ => "null".to_owned(),
-    }
 }
 
 /// Counts the cases of a data file.

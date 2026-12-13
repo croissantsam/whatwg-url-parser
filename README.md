@@ -41,15 +41,18 @@ engine. Its one dependency is the `idna` crate, so any host can use it.
 - A non-special path that starts with `//` is written with a `/.` marker, so
   `non-spec:/.//path` keeps the path `//path`. The marker is not part of the
   path.
-- Not implemented yet: percent-encoding after a legacy encoding; `blob:`
-  origins; a few IPv4 and `file:` cases.
+- `origin()` returns the tuple origin of a special URL, and the origin of the
+  inner `http:` or `https:` URL of a `blob:` URL. Every other origin is
+  opaque, which the method reports as `None`.
+- Not implemented yet: percent-encoding after a legacy encoding; a few IPv4
+  form and host escape cases.
 - The one dependency is the `idna` crate.
 
 The suite is `url/` of the Web Platform Tests: 1,366 cases in
 `urltestdata.json` (987), `setters_tests.json` (284), `toascii.json` (87) and
 `percent-encoding.json` (8). The case files are copied unchanged from WPT
 revision `3d7a5a5` into `tests/url`, and they stay read-only. `cargo test` runs
-the constructor cases from that copy: 977 pass, and the 10 known failures are
+the constructor cases from that copy: 979 pass, and the 8 known failures are
 listed in `tests/url/known-failures.txt`. The setter cases run through the
 public setter methods: 272 of 284 pass, and the 12 known failures are listed in
 `tests/url/known-failures-setters.txt`. The domain to ASCII cases run through
@@ -68,7 +71,7 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 174 | 175 | 1.01x |
+| WPT cases (987) | 172 | 176 | 1.02x |
 | absolute URLs (641) | 100 | 123 | 0.82x |
 | relative references (346) | 189 | 220 | 0.86x |
 | long path | 1,000 | 1,458 | 0.69x |
