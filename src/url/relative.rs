@@ -66,6 +66,14 @@ impl Url {
         }
 
         let (before_fragment, fragment) = split_once_optional(&input, '#');
+        // A relative reference needs a path hierarchy. An opaque base, as in
+        // `sc:sd`, accepts only an empty reference or a fragment.
+        if before_fragment.is_empty() && fragment.is_none() {
+            return Ok(self.without_fragment());
+        }
+        if !self.host.is_some() && !self.path().starts_with('/') && fragment.is_none() {
+            return Err(UrlError::MissingAuthority);
+        }
         if before_fragment.is_empty() {
             let mut text = self.text[..self.end_without_fragment()].to_owned();
             let fragment = fragment.map(|value| {

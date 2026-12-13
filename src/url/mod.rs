@@ -245,6 +245,13 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
         rest
     };
     if let Some(authority_and_path) = rest.strip_prefix("//") {
+        // A special URL ignores any extra slash before the authority, so
+        // `http:////test` reads the host `test`.
+        let authority_and_path = if special {
+            authority_and_path.trim_start_matches(['/', '\\'])
+        } else {
+            authority_and_path
+        };
         let split = authority_and_path
             .find('/')
             .unwrap_or(authority_and_path.len());
@@ -287,8 +294,13 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
                 parsed.host.as_ref()
             };
             let start = text.len();
-            for character in name.chars() {
-                text.push(character.to_ascii_lowercase());
+            if special || is_file {
+                for character in name.chars() {
+                    text.push(character.to_ascii_lowercase());
+                }
+            } else {
+                // An opaque host keeps its case and its escapes.
+                text.push_str(name);
             }
             host = Span::new(start, text.len());
             port = remove_default_port(&text[..scheme_end], parsed.port);

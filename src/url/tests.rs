@@ -234,6 +234,42 @@ fn keeps_backslashes_outside_the_path() {
 }
 
 #[test]
+fn keeps_opaque_hosts_as_written() {
+    assert_eq!(parsed("sc://ñ").as_str(), "sc://%C3%B1");
+    assert_eq!(
+        parsed("non-special://H%4fSt/path").as_str(),
+        "non-special://H%4fSt/path"
+    );
+    assert_eq!(parsed("asdf://%43%7C/").as_str(), "asdf://%43%7C/");
+    assert_eq!(
+        parsed("constructor://HOST:80").as_str(),
+        "constructor://HOST:80"
+    );
+}
+
+#[test]
+fn fails_to_join_on_an_opaque_base() {
+    let base = parsed("sc:sd");
+    assert_eq!(base.join("i"), Err(UrlError::MissingAuthority));
+    assert_eq!(base.join("#top").unwrap().as_str(), "sc:sd#top");
+}
+
+#[test]
+fn skips_slashes_before_a_special_authority() {
+    assert_eq!(parsed("http:////test").as_str(), "http://test/");
+    assert_eq!(
+        parsed("http:/\\/\\google.com/foo/").as_str(),
+        "http://google.com/foo/"
+    );
+    let base = parsed("http://example.org/");
+    assert_eq!(base.join("///test").unwrap().as_str(), "http://test/");
+    assert_eq!(
+        base.join("///example.org/path").unwrap().as_str(),
+        "http://example.org/path"
+    );
+}
+
+#[test]
 fn ignores_an_empty_port() {
     assert_eq!(parsed("http://f:/c").as_str(), "http://f/c");
 }
@@ -396,8 +432,8 @@ fn normalizes_backslashes_for_special_schemes() {
 fn resolves_against_opaque_bases() {
     let base = parsed("about:blank");
     assert_eq!(base.join("#top").unwrap().as_str(), "about:blank#top");
-    assert_eq!(base.join("?q").unwrap().as_str(), "about:blank?q");
-    assert_eq!(base.join("other").unwrap().as_str(), "about:other");
+    assert_eq!(base.join("?q"), Err(UrlError::MissingAuthority));
+    assert_eq!(base.join("other"), Err(UrlError::MissingAuthority));
 }
 
 #[test]

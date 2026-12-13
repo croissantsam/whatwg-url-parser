@@ -50,6 +50,9 @@ Everything else is private to the crate.
 - A special reference with the base scheme is relative, as in `http:foo.com`.
   An empty port, as in `http://f:/c`, is no port, and empty credentials leave
   no `@`.
+- A special URL ignores extra slashes before the authority. An opaque host
+  keeps its case and its percent escapes. A base with an opaque path accepts
+  only a fragment, so `sc:sd` plus `i` fails.
 - The scheme is lowercase. A special-scheme host is lowercased, percent
   escapes in it are decoded, and a non-ASCII name goes through IDNA.
 - `domain_to_ascii` is public. An ASCII name is lowercased without IDNA, so an
@@ -95,7 +98,7 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 62 of 987 today. The setter cases run against
+every known failure: 28 of 987 today. The setter cases run against
 `tests/url/known-failures-setters.txt`: 16 of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to

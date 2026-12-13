@@ -34,15 +34,18 @@ engine. Its one dependency is the `idna` crate, so any host can use it.
 - A special reference with the base scheme is relative: `http:foo.com` on an
   `http:` base. Empty credentials and an empty port leave no trace, so
   `https://:@test` serializes as `https://test/`.
-- Not implemented yet: percent-encoding after a legacy encoding; a few `file:`
-  path rules; some IPv6 corner cases.
+- An opaque host keeps its case and its escapes. A special URL ignores extra
+  slashes before the authority, so `http:////test` is `http://test/`. An
+  opaque base accepts only a fragment: `sc:sd` plus `i` fails.
+- Not implemented yet: percent-encoding after a legacy encoding; dot segments
+  that start a non-special path; `blob:` origins; a few IPv4 and `file:` cases.
 - The one dependency is the `idna` crate.
 
 The suite is `url/` of the Web Platform Tests: 1,366 cases in
 `urltestdata.json` (987), `setters_tests.json` (284), `toascii.json` (87) and
 `percent-encoding.json` (8). The case files are copied unchanged from WPT
 revision `3d7a5a5` into `tests/url`, and they stay read-only. `cargo test` runs
-the constructor cases from that copy: 925 pass, and the 62 known failures are
+the constructor cases from that copy: 959 pass, and the 28 known failures are
 listed in `tests/url/known-failures.txt`. The setter cases run through the
 public setter methods: 268 of 284 pass, and the 16 known failures are listed in
 `tests/url/known-failures-setters.txt`. The domain to ASCII cases run through
@@ -61,7 +64,7 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 176 | 176 | 1.00x |
+| WPT cases (987) | 189 | 175 | 0.93x |
 | absolute URLs (641) | 100 | 123 | 0.82x |
 | relative references (346) | 189 | 220 | 0.86x |
 | long path | 1,000 | 1,458 | 0.69x |
