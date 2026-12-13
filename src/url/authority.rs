@@ -1,32 +1,24 @@
 //! Authority parsing: userinfo, host and port.
 
-use super::percent;
-
-/// A parsed URL authority.
-pub(super) struct Authority {
-    pub(super) username: Option<String>,
-    pub(super) password: Option<String>,
-    pub(super) host: String,
+/// A parsed URL authority, borrowed from the input.
+pub(super) struct Authority<'a> {
+    pub(super) username: Option<&'a str>,
+    pub(super) password: Option<&'a str>,
+    pub(super) host: &'a str,
     pub(super) port: Option<u16>,
 }
 
-/// Parses `userinfo@host:port`.
-pub(super) fn parse_authority(authority: &str) -> Result<Authority, super::UrlError> {
+/// Parses `userinfo@host:port`. The caller encodes the components.
+pub(super) fn parse_authority(authority: &str) -> Result<Authority<'_>, super::UrlError> {
     let (userinfo, host_and_port) = match authority.rsplit_once('@') {
         Some((userinfo, host)) => (Some(userinfo), host),
         None => (None, authority),
     };
     let (username, password) = match userinfo {
-        Some(userinfo) => {
-            let (username, password) = match userinfo.split_once(':') {
-                Some((username, password)) => (username, Some(password)),
-                None => (userinfo, None),
-            };
-            (
-                Some(percent::normalize_userinfo(username)),
-                password.map(percent::normalize_userinfo),
-            )
-        }
+        Some(userinfo) => match userinfo.split_once(':') {
+            Some((username, password)) => (Some(username), Some(password)),
+            None => (Some(userinfo), None),
+        },
         None => (None, None),
     };
 
@@ -67,7 +59,7 @@ pub(super) fn parse_authority(authority: &str) -> Result<Authority, super::UrlEr
     Ok(Authority {
         username,
         password,
-        host: host.to_ascii_lowercase(),
+        host,
         port,
     })
 }
@@ -121,17 +113,17 @@ mod tests {
     #[test]
     fn parses_userinfo_and_port() {
         let parsed = parse_authority("User:Pass@Example.COM:8080").unwrap();
-        assert_eq!(parsed.username.as_deref(), Some("User"));
-        assert_eq!(parsed.password.as_deref(), Some("Pass"));
-        assert_eq!(parsed.host, "example.com");
+        assert_eq!(parsed.username, Some("User"));
+        assert_eq!(parsed.password, Some("Pass"));
+        assert_eq!(parsed.host, "Example.COM");
         assert_eq!(parsed.port, Some(8080));
     }
 
     #[test]
-    fn encodes_userinfo() {
+    fn keeps_userinfo_unescaped() {
         let parsed = parse_authority("user name:pa@ss@example.test").unwrap();
-        assert_eq!(parsed.username.as_deref(), Some("user%20name"));
-        assert_eq!(parsed.password.as_deref(), Some("pa%40ss"));
+        assert_eq!(parsed.username, Some("user name"));
+        assert_eq!(parsed.password, Some("pa@ss"));
     }
 
     #[test]

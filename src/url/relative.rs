@@ -1,12 +1,13 @@
 //! Resolution of a relative reference against a base URL.
 
 use super::authority::is_special_scheme;
-use super::percent;
+use super::percent::{self, Set};
 use super::{
-    Url, UrlError, is_valid_scheme, parse_absolute, path, preprocess, split_once_optional,
+    Span, Url, UrlError, is_valid_scheme, parse_absolute, path, preprocess, split_once_optional,
     validate_reference,
 };
 use std::borrow::Cow;
+use std::fmt::Write as _;
 
 impl Url {
     /// Resolves a relative reference against this base URL.
@@ -24,13 +25,11 @@ impl Url {
     pub fn join(&self, reference: &str) -> Result<Self, UrlError> {
         let preprocessed = preprocess(reference);
         let trimmed = preprocessed.trim();
+        let special = is_special_scheme(self.scheme());
         if trimmed.is_empty() {
-            let mut result = self.clone();
-            result.fragment = None;
-            return Ok(result);
+            return Ok(self.without_fragment());
         }
 
-        let special = is_special_scheme(&self.scheme);
         let input = if special && trimmed.contains('\\') {
             Cow::Owned(trimmed.replace('\\', "/"))
         } else {
@@ -43,45 +42,128 @@ impl Url {
         }
 
         let (before_fragment, fragment) = split_once_optional(input, '#');
-        let fragment = fragment.map(percent::normalize_fragment);
         if before_fragment.is_empty() {
-            let mut result = self.clone();
-            result.fragment = fragment;
-            return Ok(result);
+            let mut text = self.text[..self.end_without_fragment()].to_owned();
+            let fragment = fragment.map(|value| {
+                text.push('#');
+                let start = text.len();
+                percent::encode_into(&mut text, value, Set::Fragment);
+                Span::new(start, text.len())
+            });
+            return Ok(Self {
+                text,
+                scheme: self.scheme,
+                username: self.username,
+                password: self.password,
+                host: self.host,
+                port: self.port,
+                path: self.path,
+                query: self.query,
+                fragment,
+            });
         }
 
         let (path_part, query) = split_once_optional(before_fragment, '?');
-        let query = query.map(|value| percent::normalize_query(value, special));
-
         if path_part.starts_with("//") {
-            let reference = format!("{}:{}", self.scheme, input);
-            return parse_absolute(&reference);
+            let absolute = format!("{}:{}", self.scheme(), input);
+            return parse_absolute(&absolute);
         }
 
-        let resolved_path = if path_part.starts_with('/') {
-            path::normalize(path_part, special)
-        } else if path_part.is_empty() {
-            self.path.clone()
+        let mut text = String::with_capacity(self.text.len() + input.len() + 16);
+        let scheme_start = text.len();
+        text.push_str(self.scheme());
+        let scheme = Span::new(scheme_start, text.len());
+        text.push(':');
+
+        let mut username = None;
+        let mut password = None;
+        let mut host = None;
+        if let Some(base_host) = self.host {
+            text.push_str("//");
+            if let Some(user) = self.username {
+                let start = text.len();
+                text.push_str(self.slice(user));
+                username = Some(Span::new(start, text.len()));
+                if let Some(secret) = self.password {
+                    text.push(':');
+                    let start = text.len();
+                    text.push_str(self.slice(secret));
+                    password = Some(Span::new(start, text.len()));
+                }
+                text.push('@');
+            }
+            let start = text.len();
+            text.push_str(self.slice(base_host));
+            host = Some(Span::new(start, text.len()));
+            if let Some(value) = self.port {
+                // Writing to a `String` cannot fail.
+                let _ = write!(text, ":{value}");
+            }
+        }
+
+        let path_start = text.len();
+        if path_part.is_empty() {
+            text.push_str(self.path());
+        } else if path_part.starts_with('/') {
+            path::write(&mut text, path_part, special);
         } else {
-            path::normalize(&path::merge(&self.path, path_part), special)
+            let merged = path::merge(self.path(), path_part);
+            path::write(&mut text, &merged, special);
+        }
+        let path = Span::new(path_start, text.len());
+
+        let query = match query {
+            Some(value) => {
+                text.push('?');
+                let start = text.len();
+                percent::encode_into(&mut text, value, Set::Query { special });
+                Some(Span::new(start, text.len()))
+            }
+            None if path_part.is_empty() => self.query.map(|span| {
+                text.push('?');
+                let start = text.len();
+                text.push_str(self.slice(span));
+                Span::new(start, text.len())
+            }),
+            None => None,
         };
 
-        let resolved_query = if path_part.is_empty() {
-            query.or_else(|| self.query.clone())
-        } else {
-            query
-        };
+        let fragment = fragment.map(|value| {
+            text.push('#');
+            let start = text.len();
+            percent::encode_into(&mut text, value, Set::Fragment);
+            Span::new(start, text.len())
+        });
+        if text.len() > u32::MAX as usize {
+            return Err(UrlError::TooLong);
+        }
 
-        Ok(Url {
-            scheme: self.scheme.clone(),
-            username: self.username.clone(),
-            password: self.password.clone(),
-            host: self.host.clone(),
+        Ok(Self {
+            text,
+            scheme,
+            username,
+            password,
+            host,
             port: self.port,
-            path: resolved_path,
-            query: resolved_query,
+            path,
+            query,
             fragment,
         })
+    }
+
+    /// Returns a copy of this URL without its fragment.
+    fn without_fragment(&self) -> Self {
+        Self {
+            text: self.text[..self.end_without_fragment()].to_owned(),
+            scheme: self.scheme,
+            username: self.username,
+            password: self.password,
+            host: self.host,
+            port: self.port,
+            path: self.path,
+            query: self.query,
+            fragment: None,
+        }
     }
 }
 

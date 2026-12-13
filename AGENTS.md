@@ -17,7 +17,7 @@ uses it by path, and it publishes on crates.io.
   reference against it, and `parse_with_base` is the URL constructor.
 - `Url::scheme`, `username`, `password`, `host`, `port`, `path`, `query`,
   `fragment`: the components, in their normalized form.
-- `Url::as_str`: the serialized URL, and `Display` does the same.
+- `Url::as_str`: the serialized URL, borrowed from the URL, and `Display` does the same.
 - `UrlError`: the typed error. `Empty`, `MissingScheme`, `InvalidScheme`,
   `MissingAuthority`, `InvalidHost`, `InvalidPort`, `InvalidCharacter`.
 

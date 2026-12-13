@@ -40,40 +40,40 @@ Speed over the suite and three shapes:
 
 | Workload | whatwg ns/case | servo ns/case | servo vs ours |
 |---|---:|---:|---:|
-| WPT cases (987) | 207 | 176 | 1.17x |
-| absolute URLs (641) | 155 | 136 | 1.14x |
-| relative references (346) | 302 | 244 | 1.24x |
-| long path | 3,500 | 1,625 | 2.15x |
-| many query parameters | 1,208 | 458 | 2.64x |
-| percent escapes | 1,625 | 958 | 1.70x |
+| WPT cases (987) | 146 | 176 | 0.83x |
+| absolute URLs (641) | 108 | 136 | 0.79x |
+| relative references (346) | 209 | 246 | 0.85x |
+| long path | 2,541 | 1,666 | 1.53x |
+| many query parameters | 1,125 | 500 | 2.25x |
+| percent escapes | 1,041 | 958 | 1.09x |
 
 Memory kept, after parsing every case and keeping the URLs alive:
 
 | Workload | whatwg kept/case | servo kept/case |
 |---|---:|---:|
-| WPT cases (987) | 194 B | 111 B |
-| relative references (346) | 141 B | 152 B |
+| WPT cases (987) | 131 B | 111 B |
+| relative references (346) | 100 B | 152 B |
 
 The cost of each operation on the 633 URLs that both parsers accept:
 
 | Operation | whatwg ns | servo ns | ours / servo |
 |---|---:|---:|---:|
-| scheme | 0.7 | 0.9 | 0.70 |
-| host | 0.7 | 1.8 | 0.36 |
-| path | 0.7 | 2.2 | 0.29 |
-| query | 0.7 | 2.0 | 0.33 |
-| href | 28.2 | 0.7 | 41 |
-| join | 172.4 | 108.8 | 1.59 |
+| scheme | 1.4 | 0.9 | 1.58 |
+| host | 1.8 | 1.8 | 0.98 |
+| path | 2.0 | 2.2 | 0.88 |
+| query | 1.7 | 1.9 | 0.88 |
+| href | 0.7 | 0.7 | 0.96 |
+| join | 126.6 | 109.2 | 1.16 |
 
-Allocator calls per case: 5.13 here, 2.39 for servo.
+Allocator calls per case: 1.41 here, 2.39 for servo. A URL keeps one string
+and 32-bit spans into it, so a parse allocates once. A join allocates the new
+string, plus a merge buffer for a relative path.
 
-The servo parser is faster on every workload, and it keeps less memory on the
-suite. This crate reads a component faster, and it keeps less memory for a
-relative reference. The gaps are in `href` and `join`: `href` allocates a
-`String` here and returns a borrowed string in servo, and `join` allocates the
-whole URL again. The next step is a compact storage of the components and fewer
-allocations in the resolver. The servo parser also does IDNA work that this
-crate does not do yet, so the speed gap is not explained by the missing work.
+This crate is faster on the suite and on its two halves, and it allocates less
+than servo. Servo is faster on a long path, on many query parameters, on
+`join` and on the `scheme` accessor, and it keeps less memory on the suite;
+this crate keeps less memory for a relative reference. Servo also does IDNA
+work that this crate does not do, so the comparison does not count that work.
 
 Run it yourself:
 

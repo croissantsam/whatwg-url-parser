@@ -130,7 +130,7 @@ fn check_case(entry: &Json) -> Option<String> {
         Err(error) => return Some(format!("unexpected error: {error}")),
     };
     let actual = [
-        ("href", url.as_str()),
+        ("href", url.as_str().to_owned()),
         ("origin", origin(&url)),
         ("protocol", format!("{}:", url.scheme())),
         ("username", url.username().unwrap_or_default().to_owned()),

@@ -13,29 +13,9 @@ pub(super) enum Set {
     Userinfo,
 }
 
-/// Normalizes and encodes a path.
-pub(super) fn normalize_path(input: &str, special: bool) -> String {
-    encode(input, Set::Path { special })
-}
-
-/// Normalizes and encodes a query.
-pub(super) fn normalize_query(input: &str, special: bool) -> String {
-    encode(input, Set::Query { special })
-}
-
-/// Normalizes and encodes a fragment.
-pub(super) fn normalize_fragment(input: &str) -> String {
-    encode(input, Set::Fragment)
-}
-
-/// Normalizes and encodes userinfo.
-pub(super) fn normalize_userinfo(input: &str) -> String {
-    encode(input, Set::Userinfo)
-}
-
-fn encode(input: &str, set: Set) -> String {
+/// Normalizes and encodes `input`, and appends the result to `output`.
+pub(super) fn encode_into(output: &mut String, input: &str, set: Set) {
     let bytes = input.as_bytes();
-    let mut output = String::with_capacity(input.len());
     let mut index = 0;
     while index < bytes.len() {
         let byte = bytes[index];
@@ -61,13 +41,12 @@ fn encode(input: &str, set: Set) -> String {
             continue;
         }
         if should_encode(byte, set) || !byte.is_ascii() {
-            push_escape(&mut output, byte);
+            push_escape(output, byte);
         } else {
             output.push(char::from(byte));
         }
         index += 1;
     }
-    output
 }
 
 fn should_encode(byte: u8, set: Set) -> bool {
@@ -134,38 +113,47 @@ fn push_escape(output: &mut String, byte: u8) {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_fragment, normalize_path, normalize_query};
+    use super::{Set, encode_into};
+
+    fn encode(input: &str, set: Set) -> String {
+        let mut output = String::new();
+        encode_into(&mut output, input, set);
+        output
+    }
 
     #[test]
     fn uppercases_existing_escapes() {
-        assert_eq!(normalize_path("/%7euser", true), "/%7Euser");
-        assert_eq!(normalize_query("a=%2f", true), "a=%2F");
+        assert_eq!(encode("/%7euser", Set::Path { special: true }), "/%7Euser");
+        assert_eq!(encode("a=%2f", Set::Query { special: true }), "a=%2F");
     }
 
     #[test]
     fn keeps_a_lone_percent() {
-        assert_eq!(normalize_path("/100%", true), "/100%");
-        assert_eq!(normalize_path("/%zz", true), "/%zz");
-        assert_eq!(normalize_path("/%2", true), "/%2");
+        assert_eq!(encode("/100%", Set::Path { special: true }), "/100%");
+        assert_eq!(encode("/%zz", Set::Path { special: true }), "/%zz");
+        assert_eq!(encode("/%2", Set::Path { special: true }), "/%2");
     }
 
     #[test]
     fn encodes_spaces_and_non_ascii_bytes() {
-        assert_eq!(normalize_path("/a b", true), "/a%20b");
-        assert_eq!(normalize_path("/caf\u{e9}", true), "/caf%C3%A9");
-        assert_eq!(normalize_fragment("a b"), "a%20b");
+        assert_eq!(encode("/a b", Set::Path { special: true }), "/a%20b");
+        assert_eq!(
+            encode("/caf\u{e9}", Set::Path { special: true }),
+            "/caf%C3%A9"
+        );
+        assert_eq!(encode("a b", Set::Fragment), "a%20b");
     }
 
     #[test]
     fn encodes_by_component() {
-        assert_eq!(normalize_path("/a?b", false), "/a%3Fb");
-        assert_eq!(normalize_query("a'b", true), "a%27b");
-        assert_eq!(normalize_query("a'b", false), "a'b");
+        assert_eq!(encode("/a?b", Set::Path { special: false }), "/a%3Fb");
+        assert_eq!(encode("a'b", Set::Query { special: true }), "a%27b");
+        assert_eq!(encode("a'b", Set::Query { special: false }), "a'b");
     }
 
     #[test]
     fn treats_backslash_as_separator_only_for_special_paths() {
-        assert_eq!(normalize_path("/a\\b", true), "/a/b");
-        assert_eq!(normalize_path("/a\\b", false), "/a\\b");
+        assert_eq!(encode("/a\\b", Set::Path { special: true }), "/a/b");
+        assert_eq!(encode("/a\\b", Set::Path { special: false }), "/a\\b");
     }
 }

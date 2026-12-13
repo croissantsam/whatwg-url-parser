@@ -2,9 +2,23 @@
 
 use super::percent;
 
-/// Encodes a path and removes its dot segments.
-pub(super) fn normalize(input: &str, special: bool) -> String {
-    remove_dot_segments(&percent::normalize_path(input, special))
+/// Encodes a path and removes its dot segments, and appends it to `output`.
+pub(super) fn write(output: &mut String, input: &str, special: bool) {
+    if needs_dot_removal(input) {
+        let normalized = remove_dot_segments(input);
+        percent::encode_into(output, &normalized, percent::Set::Path { special });
+    } else {
+        percent::encode_into(output, input, percent::Set::Path { special });
+    }
+}
+
+/// Returns `true` when a path can contain a `.` or `..` segment.
+pub(super) fn needs_dot_removal(input: &str) -> bool {
+    input.contains("/.")
+        || input == "."
+        || input == ".."
+        || input.starts_with("./")
+        || input.starts_with("../")
 }
 
 /// Merges a relative path into the directory part of a base path.
@@ -71,7 +85,13 @@ fn pop_segment(output: &mut String) {
 
 #[cfg(test)]
 mod tests {
-    use super::{merge, normalize, remove_dot_segments};
+    use super::{merge, needs_dot_removal, remove_dot_segments, write};
+
+    fn normalize(input: &str, special: bool) -> String {
+        let mut output = String::new();
+        write(&mut output, input, special);
+        output
+    }
 
     #[test]
     fn removes_dot_segments() {
@@ -97,5 +117,14 @@ mod tests {
     #[test]
     fn normalizes_encoded_paths() {
         assert_eq!(normalize("/a/./b/../c d", true), "/a/c%20d");
+    }
+
+    #[test]
+    fn finds_paths_that_need_dot_removal() {
+        assert!(needs_dot_removal("/a/./b"));
+        assert!(needs_dot_removal("/a/.."));
+        assert!(needs_dot_removal("../a"));
+        assert!(!needs_dot_removal("/a/b"));
+        assert!(!needs_dot_removal("/a.b"));
     }
 }
