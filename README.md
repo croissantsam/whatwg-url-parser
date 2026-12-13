@@ -1,6 +1,7 @@
-# url-parser
+# whatwg-url-parser
 
-A WHATWG URL parser in Rust. It parses a URL with an optional base, resolves
+A WHATWG URL parser in Rust. The crate is the URL brick of Zip; its repository
+is `croissantsam/url-parser`. It parses a URL with an optional base, resolves
 relative references, removes dot segments, normalizes percent escapes and
 serializes the normalized form.
 
@@ -31,7 +32,7 @@ through `zip-wpt-url`.
 ## Use
 
 ```rust
-use url_parser::Url;
+use whatwg_url_parser::Url;
 
 let url = Url::parse("https://example.test/a/b?q=1#top").unwrap();
 assert_eq!(url.scheme(), "https");

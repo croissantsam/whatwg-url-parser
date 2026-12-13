@@ -11,7 +11,7 @@ mod support;
 
 use std::collections::BTreeSet;
 use support::json::{Json, parse};
-use url_parser::Url;
+use whatwg_url_parser::Url;
 
 /// The constructor cases, copied from WPT.
 const URL_TEST_DATA: &str = include_str!("url/urltestdata.json");

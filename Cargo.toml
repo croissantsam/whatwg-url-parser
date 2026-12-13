@@ -1,10 +1,11 @@
 [package]
-name = "url-parser"
+name = "whatwg-url-parser"
 description = "A WHATWG URL parser with relative resolution."
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
+repository = "https://github.com/croissantsam/url-parser"
 readme = "README.md"
 keywords = ["url", "whatwg", "parser"]
 categories = ["parser-implementations", "web-programming"]
