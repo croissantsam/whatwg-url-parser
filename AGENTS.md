@@ -56,6 +56,9 @@ Everything else is private to the crate.
 - An IPv4 host accepts the decimal, octal and hex forms and the short forms,
   and writes a dotted quad. An IPv6 host is parsed and written in its
   compressed lowercase form; an embedded IPv4 needs a plain dotted quad.
+- A `file:` URL may have an empty host. `localhost` becomes an empty host, a
+  drive letter in the host moves into the path, and the path starts at the
+  root. A `file:` URL rejects credentials and a port.
 - Dot segments are removed, and empty segments stay, so `/a//b` keeps its
   double slash.
 - An existing percent escape keeps its digits. A new escape uses uppercase
@@ -77,8 +80,8 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 `zip-wpt-url`.
 
 - `url/resources/urltestdata.json`: the URL constructor cases. 987 cases.
-- `url/resources/setters_tests.json`: the `URL` setters. 284 cases: 249 pass,
-  35 known failures.
+- `url/resources/setters_tests.json`: the `URL` setters. 284 cases: 259 pass,
+  25 known failures.
 - `url/resources/toascii.json`: the domain to ASCII conversion. 87 cases, all
   pass through the public `domain_to_ascii`.
 - `url/resources/percent-encoding.json`: encoding after a legacy encoding. 8
@@ -86,8 +89,8 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 263 of 987 today. The setter cases run against
-`tests/url/known-failures-setters.txt`: 35 of 284. The domain to ASCII cases
+every known failure: 182 of 987 today. The setter cases run against
+`tests/url/known-failures-setters.txt`: 25 of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to
 pass; remove the entry and raise the count in this file and in the README. The

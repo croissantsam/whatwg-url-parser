@@ -167,6 +167,24 @@ fn removes_dot_segments_in_absolute_urls() {
 }
 
 #[test]
+fn parses_file_urls() {
+    assert_eq!(parsed("file:///tmp/x").as_str(), "file:///tmp/x");
+    assert_eq!(parsed("file:///tmp/x").host(), Some(""));
+    assert_eq!(parsed("file://localhost/x").as_str(), "file:///x");
+    assert_eq!(parsed("file:/x").as_str(), "file:///x");
+    assert_eq!(parsed("file:C|/m/").as_str(), "file:///C:/m/");
+    assert_eq!(parsed("file:///C%3A/").path(), "/C:/");
+    assert!(Url::parse("file://example:1/").is_err());
+    assert_eq!(
+        parsed("file:///tmp/mock/path")
+            .join("test")
+            .unwrap()
+            .as_str(),
+        "file:///tmp/mock/test"
+    );
+}
+
+#[test]
 fn keeps_percent_escape_digits() {
     let url = parsed("https://example.test/a%7eb?q=%2f#x%7e");
     assert_eq!(url.path(), "/a%7eb");

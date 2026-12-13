@@ -17,7 +17,7 @@ mod setters;
 #[cfg(test)]
 mod tests;
 
-use authority::{is_special_scheme, parse_authority, remove_default_port};
+use authority::{is_special_scheme, parse_authority_with, remove_default_port};
 use std::borrow::Cow;
 use std::fmt;
 use std::fmt::Write as _;
@@ -224,9 +224,10 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
     }
     let scheme_end = text.len();
     let special = is_special_scheme(&text[..scheme_end]);
+    let is_file = &text[..scheme_end] == "file";
     text.push(':');
 
-    let rest: Cow<'_, str> = if special && rest.contains('\\') {
+    let rest: Cow<'_, str> = if (special || is_file) && rest.contains('\\') {
         Cow::Owned(rest.replace('\\', "/"))
     } else {
         Cow::Borrowed(rest)
@@ -241,43 +242,71 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
         let split = authority_and_path
             .find('/')
             .unwrap_or(authority_and_path.len());
-        // A `file:` host is a domain, but the rest of the scheme keeps its own
-        // rules.
-        let domain_host = special || &text[..scheme_end] == "file";
-        let parsed = parse_authority(&authority_and_path[..split], domain_host)?;
+        let host_part = &authority_and_path[..split];
+        let raw_path: Cow<'_, str>;
         text.push_str("//");
-        if let Some(user) = parsed.username {
+        if is_file && is_windows_drive(host_part) {
+            // A drive letter in the host moves into the path, and the host
+            // stays empty.
             let start = text.len();
-            percent::encode_into(&mut text, user, percent::Set::Userinfo);
-            username = Span::new(start, text.len());
-            if let Some(secret) = parsed.password {
-                text.push(':');
-                let start = text.len();
-                percent::encode_into(&mut text, secret, percent::Set::Userinfo);
-                password = Span::new(start, text.len());
+            host = Span::new(start, text.len());
+            raw_path = Cow::Owned(format!("/{host_part}{}", &authority_and_path[split..]));
+        } else {
+            // A `file:` host is a domain that may be empty.
+            let parsed = parse_authority_with(host_part, special || is_file, is_file)?;
+            if is_file
+                && (parsed.username.is_some() || parsed.password.is_some() || parsed.port.is_some())
+            {
+                return Err(UrlError::InvalidHost);
             }
-            text.push('@');
-        }
-        let start = text.len();
-        for character in parsed.host.chars() {
-            text.push(character.to_ascii_lowercase());
-        }
-        host = Span::new(start, text.len());
-        port = remove_default_port(&text[..scheme_end], parsed.port);
-        if let Some(value) = port {
-            // Writing to a `String` cannot fail.
-            let _ = write!(text, ":{value}");
+            if let Some(user) = parsed.username {
+                let start = text.len();
+                percent::encode_into(&mut text, user, percent::Set::Userinfo);
+                username = Span::new(start, text.len());
+                if let Some(secret) = parsed.password {
+                    text.push(':');
+                    let start = text.len();
+                    percent::encode_into(&mut text, secret, percent::Set::Userinfo);
+                    password = Span::new(start, text.len());
+                }
+                text.push('@');
+            }
+            let name: &str = if is_file && parsed.host.eq_ignore_ascii_case("localhost") {
+                ""
+            } else {
+                parsed.host.as_ref()
+            };
+            let start = text.len();
+            for character in name.chars() {
+                text.push(character.to_ascii_lowercase());
+            }
+            host = Span::new(start, text.len());
+            port = remove_default_port(&text[..scheme_end], parsed.port);
+            if let Some(value) = port {
+                // Writing to a `String` cannot fail.
+                let _ = write!(text, ":{value}");
+            }
+            raw_path = Cow::Borrowed(&authority_and_path[split..]);
         }
         path_start = text.len();
-        let raw_path = &authority_and_path[split..];
-        if raw_path.is_empty() {
+        if is_file {
+            path::write(&mut text, &file_path(&raw_path), true);
+        } else if raw_path.is_empty() {
             // A special URL always has a path, which starts at the root.
             if special {
                 text.push('/');
             }
         } else {
-            path::write(&mut text, raw_path, special);
+            path::write(&mut text, &raw_path, special);
         }
+    } else if is_file {
+        // A `file:` URL without `//` starts at the root and keeps an empty
+        // host.
+        text.push_str("//");
+        let start = text.len();
+        host = Span::new(start, text.len());
+        path_start = text.len();
+        path::write(&mut text, &file_path(&rest), true);
     } else {
         if special {
             return Err(UrlError::MissingAuthority);
@@ -364,6 +393,47 @@ pub(super) fn split_once_optional(input: &str, delimiter: char) -> (&str, Option
 }
 
 /// Returns `true` for a syntactically valid URL scheme.
+/// Returns `true` for a Windows drive letter, as a `file:` host accepts.
+fn is_windows_drive(host: &str) -> bool {
+    let bytes = host.as_bytes();
+    bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && matches!(bytes[1], b':' | b'|')
+}
+
+/// Returns a `file:` path that starts at the root, with a normal drive letter.
+fn file_path(raw: &str) -> Cow<'_, str> {
+    let path: Cow<'_, str> = if raw.starts_with('/') {
+        Cow::Borrowed(raw)
+    } else {
+        Cow::Owned(format!("/{raw}"))
+    };
+    match normalize_drive(&path) {
+        Some(text) => Cow::Owned(text),
+        None => path,
+    }
+}
+
+/// Rewrites `/c|` and `/c%7C` as `/c:`, the only drive form that stays.
+fn normalize_drive(path: &str) -> Option<String> {
+    let bytes = path.as_bytes();
+    if bytes.len() < 3 || bytes[0] != b'/' || !bytes[1].is_ascii_alphabetic() {
+        return None;
+    }
+    let tail = &path[2..];
+    let rest = if let Some(rest) = tail.strip_prefix('|') {
+        rest
+    } else if tail.len() >= 3
+        && (tail[..3].eq_ignore_ascii_case("%7c") || tail[..3].eq_ignore_ascii_case("%3a"))
+    {
+        &tail[3..]
+    } else {
+        return None;
+    };
+    if !(rest.is_empty() || rest.starts_with('/')) {
+        return None;
+    }
+    Some(format!("/{}:{rest}", &path[1..2]))
+}
+
 pub(super) fn is_valid_scheme(scheme: &str) -> bool {
     let mut characters = scheme.chars();
     matches!(characters.next(), Some(first) if first.is_ascii_alphabetic())

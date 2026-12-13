@@ -15,9 +15,20 @@ pub(super) struct Authority<'a> {
 ///
 /// For a special scheme the host is an internationalized domain: percent
 /// escapes are decoded and the name goes through IDNA. Other hosts stay ASCII.
+#[cfg(test)]
 pub(super) fn parse_authority(
     authority: &str,
     special: bool,
+) -> Result<Authority<'_>, super::UrlError> {
+    parse_authority_with(authority, special, false)
+}
+
+/// Parses an authority, with an option to accept an empty host, as `file:`
+/// needs.
+pub(super) fn parse_authority_with(
+    authority: &str,
+    special: bool,
+    allow_empty: bool,
 ) -> Result<Authority<'_>, super::UrlError> {
     let (userinfo, host_and_port) = match authority.rsplit_once('@') {
         Some((userinfo, host)) => (Some(userinfo), host),
@@ -34,7 +45,10 @@ pub(super) fn parse_authority(
     if host_and_port.is_empty() {
         // A non-special URL can have an empty host; a special one cannot,
         // and credentials need a host.
-        if special || username.is_some() || password.is_some() {
+        if (special || username.is_some() || password.is_some()) && !allow_empty {
+            return Err(super::UrlError::InvalidHost);
+        }
+        if allow_empty && (username.is_some() || password.is_some()) {
             return Err(super::UrlError::InvalidHost);
         }
         return Ok(Authority {
