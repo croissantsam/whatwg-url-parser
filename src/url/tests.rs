@@ -212,6 +212,24 @@ fn joins_file_references() {
 }
 
 #[test]
+fn keeps_spaces_in_opaque_paths() {
+    assert_eq!(parsed("a: foo.com").as_str(), "a: foo.com");
+    assert_eq!(
+        parsed("non-special:opaque  x?hi").as_str(),
+        "non-special:opaque  x?hi"
+    );
+    assert_eq!(
+        parsed("non-special:opaque  ?hi").as_str(),
+        "non-special:opaque %20?hi"
+    );
+    assert_eq!(parsed("lolscheme:x x#x x").as_str(), "lolscheme:x x#x%20x");
+    assert_eq!(
+        parsed("http://example.test/").join("a b").unwrap().as_str(),
+        "http://example.test/a%20b"
+    );
+}
+
+#[test]
 fn keeps_percent_escape_digits() {
     let url = parsed("https://example.test/a%7eb?q=%2f#x%7e");
     assert_eq!(url.path(), "/a%7eb");
@@ -332,7 +350,10 @@ fn resolves_against_opaque_bases() {
 #[test]
 fn rejects_bad_references() {
     let base = parsed("https://example.test/a");
-    assert_eq!(base.join("a b"), Err(UrlError::InvalidCharacter));
+    assert_eq!(
+        base.join("a b").unwrap().as_str(),
+        "https://example.test/a%20b"
+    );
     assert_eq!(base.join("//"), Err(UrlError::InvalidHost));
     assert_eq!(base.join("http://"), Err(UrlError::InvalidHost));
 

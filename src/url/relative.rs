@@ -145,7 +145,11 @@ impl Url {
             path::write_joined(&mut text, base, path_part, path_special, floor);
         } else {
             let merged = path::merge(self.path(), path_part);
-            path::write(&mut text, &merged, path_special);
+            if path_special || self.path().starts_with('/') {
+                path::write(&mut text, &merged, path_special);
+            } else {
+                path::write_opaque(&mut text, &merged);
+            }
         }
         let path = Span::new(path_start, text.len());
 

@@ -1,6 +1,5 @@
 # Setter cases known to fail, by zero-based index in setters_tests.json.
 # Remove an index when the case starts to pass.
-27
 45
 57
 111
@@ -17,11 +16,3 @@
 232
 233
 234
-251
-252
-253
-254
-273
-274
-275
-276

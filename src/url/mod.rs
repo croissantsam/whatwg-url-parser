@@ -87,9 +87,8 @@ impl Url {
     ///
     /// # Errors
     ///
-    /// Returns the error of the base URL when it does not parse, the error of
-    /// `input` when it is absolute and invalid, and [`UrlError::InvalidCharacter`]
-    /// when a relative reference contains whitespace.
+    /// Returns the error of the base URL when it does not parse, and the error
+    /// of `input` when it is absolute and invalid.
     pub fn parse_with_base(base: Option<&str>, input: &str) -> Result<Self, UrlError> {
         match base {
             Some(base) => Self::parse(base)?.join(input),
@@ -312,7 +311,7 @@ pub(super) fn parse_absolute(input: &str) -> Result<Url, UrlError> {
             return Err(UrlError::MissingAuthority);
         }
         path_start = text.len();
-        percent::encode_into(&mut text, &rest, percent::Set::Path { special });
+        path::write_opaque(&mut text, &rest);
     }
     let path_range = Span::new(path_start, text.len());
 
@@ -365,21 +364,12 @@ pub(super) fn preprocess(input: &str) -> Cow<'_, str> {
     }
 }
 
-/// Trims surrounding whitespace and rejects empty or illegal input.
+/// Trims surrounding whitespace and rejects empty input. A space inside a
+/// component is data, and the component encoder writes it.
 pub(super) fn validate_reference(input: &str) -> Result<&str, UrlError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return Err(UrlError::Empty);
-    }
-    let illegal = if trimmed.is_ascii() {
-        trimmed.bytes().any(|byte| byte <= b' ' || byte == 0x7F)
-    } else {
-        trimmed
-            .chars()
-            .any(|character| character.is_whitespace() || character.is_control())
-    };
-    if illegal {
-        return Err(UrlError::InvalidCharacter);
     }
     Ok(trimmed)
 }

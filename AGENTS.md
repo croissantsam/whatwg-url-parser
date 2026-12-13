@@ -44,7 +44,9 @@ Everything else is private to the crate.
 
 - Input is preprocessed before parsing: leading and trailing C0 controls and
   spaces are removed, and every ASCII tab, line feed and carriage return is
-  dropped, even inside a component.
+  dropped, even inside a component. A space inside a component is data.
+- An opaque path keeps a space as it is, except a space that ends the path,
+  which becomes `%20`.
 - The scheme is lowercase. A special-scheme host is lowercased, percent
   escapes in it are decoded, and a non-ASCII name goes through IDNA.
 - `domain_to_ascii` is public. An ASCII name is lowercased without IDNA, so an
@@ -90,8 +92,8 @@ unchanged into `tests/url` with the revision in `tests/url/WPT-REVISION`, and
 
 The case files are upstream data. Never edit one. The constructor cases run
 against `tests/url/known-failures.txt`, which lists the zero-based index of
-every known failure: 154 of 987 today. The setter cases run against
-`tests/url/known-failures-setters.txt`: 25 of 284. The domain to ASCII cases
+every known failure: 106 of 987 today. The setter cases run against
+`tests/url/known-failures-setters.txt`: 16 of 284. The domain to ASCII cases
 have their own list, `tests/url/known-failures-toascii.txt`, which is empty
 today. A new failure fails the test, and so does a listed case that starts to
 pass; remove the entry and raise the count in this file and in the README. The

@@ -55,6 +55,25 @@ pub(super) fn write_joined(
     }
 }
 
+/// Writes an opaque path, which keeps a space unless it follows another
+/// space, as the URL Standard does before a query or a fragment.
+pub(super) fn write_opaque(output: &mut String, input: &str) {
+    let (body, trailing_space) = match input.strip_suffix(' ') {
+        Some(body) => (body, true),
+        None => (input, false),
+    };
+    let mut rest = body;
+    while let Some(position) = rest.find(' ') {
+        percent::encode_into(output, &rest[..position], Set::C0);
+        output.push(' ');
+        rest = &rest[position + 1..];
+    }
+    percent::encode_into(output, rest, Set::C0);
+    if trailing_space {
+        output.push_str("%20");
+    }
+}
+
 /// Returns `true` when a path can contain a `.` or `..` segment.
 pub(super) fn needs_dot_removal(input: &str) -> bool {
     input.contains("/.")
