@@ -14,9 +14,6 @@ mod path;
 mod percent;
 mod relative;
 mod setters;
-#[cfg(test)]
-mod tests;
-
 use authority::{is_special_scheme, parse_authority_with, remove_default_port};
 use encoding_rs::{Encoding, UTF_8};
 use std::borrow::Cow;

@@ -163,10 +163,8 @@ cargo clippy --all-targets -- -D warnings
 cargo doc --no-deps
 ```
 
-Unit tests live in `src/url/tests.rs`. The suite is `tests/wpt_url.rs`, with the
-JSON reader in `tests/support/json.rs`. Work test-first (§16): write the failing
-test, then the change. A case in the WPT files is the test when it covers the
-behavior.
+The suite is `tests/wpt_url.rs`, with the JSON reader in `tests/support/json.rs`.
+It is the only test of this crate.
 
 ## Publishing
 

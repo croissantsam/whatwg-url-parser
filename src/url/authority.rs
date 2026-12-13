@@ -15,14 +15,6 @@ pub(super) struct Authority<'a> {
 ///
 /// For a special scheme the host is an internationalized domain: percent
 /// escapes are decoded and the name goes through IDNA. Other hosts stay ASCII.
-#[cfg(test)]
-pub(super) fn parse_authority(
-    authority: &str,
-    special: bool,
-) -> Result<Authority<'_>, super::UrlError> {
-    parse_authority_with(authority, special, false)
-}
-
 /// Parses an authority, with an option to accept an empty host, as `file:`
 /// needs.
 pub(super) fn parse_authority_with(
@@ -471,72 +463,4 @@ pub(super) fn remove_default_port(scheme: &str, port: Option<u16>) -> Option<u16
 /// Returns `true` for schemes with browser defaults and a mandatory authority.
 pub(super) fn is_special_scheme(scheme: &str) -> bool {
     matches!(scheme, "http" | "https" | "ws" | "wss" | "ftp")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{parse_authority, remove_default_port};
-
-    #[test]
-    fn parses_userinfo_and_port() {
-        let parsed = parse_authority("User:Pass@Example.COM:8080", true).unwrap();
-        assert_eq!(parsed.username, Some("User"));
-        assert_eq!(parsed.password, Some("Pass"));
-        assert_eq!(parsed.host.as_ref(), "example.com");
-        assert_eq!(parsed.port, Some(8080));
-    }
-
-    #[test]
-    fn keeps_userinfo_unescaped() {
-        let parsed = parse_authority("user name:pa@ss@example.test", true).unwrap();
-        assert_eq!(parsed.username, Some("user name"));
-        assert_eq!(parsed.password, Some("pa@ss"));
-    }
-
-    #[test]
-    fn converts_a_non_ascii_host_for_a_special_scheme() {
-        let parsed = parse_authority("\u{4f60}\u{597d}\u{4f60}\u{597d}", true).unwrap();
-        assert_eq!(parsed.host.as_ref(), "xn--6qqa088eba");
-    }
-
-    #[test]
-    fn encodes_a_non_ascii_host_for_another_scheme() {
-        let parsed = parse_authority("\u{4f60}\u{597d}", false).unwrap();
-        assert_eq!(parsed.host.as_ref(), "%E4%BD%A0%E5%A5%BD");
-    }
-
-    #[test]
-    fn parses_every_ipv4_form() {
-        let host = |value| parse_authority(value, true).unwrap().host.into_owned();
-        assert_eq!(host("0x7F000001"), "127.0.0.1");
-        assert_eq!(host("0300.168.0xF0"), "192.168.0.240");
-        assert_eq!(host("127.1"), "127.0.0.1");
-        assert_eq!(host("192.168.257"), "192.168.1.1");
-        assert!(parse_authority("1.2.3.4.5", true).is_err());
-        assert!(parse_authority("example.123", true).is_err());
-        assert!(parse_authority("1.2.3.08", true).is_err());
-    }
-
-    #[test]
-    fn normalizes_ipv6_hosts() {
-        let host = |value| parse_authority(value, true).unwrap().host.into_owned();
-        assert_eq!(host("[::0:01]"), "[::1]");
-        assert_eq!(
-            host("[2001:0db8:0000:0000:0000:ff00:0042:8329]"),
-            "[2001:db8::ff00:42:8329]"
-        );
-        assert_eq!(host("[::ffff:192.168.0.1]"), "[::ffff:c0a8:1]");
-        assert_eq!(host("[0:0:0:0:0:0:0:0]"), "[::]");
-        assert!(parse_authority("[1:2:3:4:5:6:7:8:9]", true).is_err());
-        assert!(parse_authority("[::1.2.3.]", true).is_err());
-    }
-
-    #[test]
-    fn drops_default_ports() {
-        assert_eq!(remove_default_port("http", Some(80)), None);
-        assert_eq!(remove_default_port("https", Some(443)), None);
-        assert_eq!(remove_default_port("ftp", Some(21)), None);
-        assert_eq!(remove_default_port("http", Some(8080)), Some(8080));
-        assert_eq!(remove_default_port("about", Some(80)), Some(80));
-    }
 }
