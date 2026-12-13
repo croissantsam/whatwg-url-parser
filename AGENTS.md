@@ -7,10 +7,9 @@ string and an optional base URL into a normalized URL, or an error. No I/O, no
 network, no document and no engine policy belongs here.
 
 This crate is a brick of the project: one spec area, one suite, no engine
-dependency. The crate is `whatwg-url-parser`; its repository is
-`croissantsam/url-parser`, because crates.io treats `url-parser` and the
-existing `url_parser` as one name. The workspace uses it by path, and it
-publishes on crates.io.
+dependency. The crate and its repository are `whatwg-url-parser`: crates.io
+treats `url-parser` and the existing `url_parser` as one name. The workspace
+uses it by path, and it publishes on crates.io.
 
 ## Public API
 

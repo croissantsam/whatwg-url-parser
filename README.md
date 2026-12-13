@@ -1,7 +1,7 @@
 # whatwg-url-parser
 
 A WHATWG URL parser in Rust. The crate is the URL brick of Zip; its repository
-is `croissantsam/url-parser`. It parses a URL with an optional base, resolves
+is `croissantsam/whatwg-url-parser`. It parses a URL with an optional base, resolves
 relative references, removes dot segments, normalizes percent escapes and
 serializes the normalized form.
 
