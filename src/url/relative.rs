@@ -43,7 +43,30 @@ impl Url {
         let is_file = self.scheme() == "file";
         let path_special = special || is_file;
         if trimmed.is_empty() {
+            // An opaque base such as `about:blank` has no path to keep, so an
+            // empty reference is a failure.
+            if !self.host.is_some() && !self.path().starts_with('/') {
+                return Err(UrlError::MissingAuthority);
+            }
             return Ok(self.without_fragment());
+        }
+
+        // A reference that carries its own scheme is an absolute URL. Its
+        // scheme decides whether a backslash is a path separator, so a
+        // non-special reference such as `data:;\,b` keeps its backslash even
+        // on a special base.
+        if let Some(scheme) = scheme_prefix(trimmed) {
+            let relative_with_base_scheme = special
+                && scheme.eq_ignore_ascii_case(self.scheme())
+                && !trimmed[scheme.len() + 1..].starts_with("//");
+            let file_on_file = is_file
+                && trimmed
+                    .get(..5)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("file:"))
+                && !trimmed[5..].starts_with("//");
+            if !relative_with_base_scheme && !file_on_file {
+                return parse_absolute(validate_reference(trimmed)?, encoding);
+            }
         }
 
         // A backslash is a separator in the path, not in a query or a
