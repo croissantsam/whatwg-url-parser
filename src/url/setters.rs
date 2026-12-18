@@ -5,10 +5,14 @@
 
 use super::authority::{is_special_scheme, parse_host, parse_host_field, remove_default_port};
 use super::percent::{self, Set};
-use super::{Span, Url, is_valid_scheme, path};
+use super::{Url, is_valid_scheme, path};
 
 use std::borrow::Cow;
-use std::fmt::Write as _;
+
+mod assemble;
+mod value;
+use assemble::{Components, assemble};
+use value::{host_value, remove_tabs, too_long};
 
 impl Url {
     /// Sets the scheme, as the `protocol` setter does.
@@ -366,154 +370,5 @@ impl Url {
             fragment: self.fragment(),
         });
         true
-    }
-}
-
-/// Returns `true` when a setter value cannot fit in a 32-bit span.
-fn too_long(value: &str) -> bool {
-    value.len() > u32::MAX as usize
-}
-
-/// Removes the ASCII tab and newline characters, which a setter value never
-/// keeps.
-fn remove_tabs(value: &str) -> Cow<'_, str> {
-    if value
-        .bytes()
-        .any(|byte| matches!(byte, b'\t' | b'\n' | b'\r'))
-    {
-        Cow::Owned(
-            value
-                .chars()
-                .filter(|character| !matches!(character, '\t' | '\n' | '\r'))
-                .collect(),
-        )
-    } else {
-        Cow::Borrowed(value)
-    }
-}
-
-/// Returns the part of a host value that the host parser reads. A separator
-/// ends the host, and the rest is left out.
-fn host_value(value: &str, special: bool) -> Cow<'_, str> {
-    let value = remove_tabs(value);
-    let separators: &[char] = if special {
-        &['/', '\\', '?', '#']
-    } else {
-        &['/', '?', '#']
-    };
-    match value.find(separators) {
-        Some(end) => Cow::Owned(value[..end].to_owned()),
-        None => value,
-    }
-}
-
-/// The normalized components of a URL, before it is serialized.
-///
-/// The caller encodes the values.
-struct Components<'a> {
-    /// The scheme, without `:`.
-    scheme: &'a str,
-    /// The username, when the URL has one.
-    username: Option<&'a str>,
-    /// The password, when the URL has one.
-    password: Option<&'a str>,
-    /// The host, when the URL has one.
-    host: Option<&'a str>,
-    /// The port, when the URL has one.
-    port: Option<u16>,
-    /// The path, already serialized.
-    path: &'a str,
-    /// The query, without `?`.
-    query: Option<&'a str>,
-    /// The fragment, without `#`.
-    fragment: Option<&'a str>,
-}
-
-/// Builds a URL from normalized components. The caller encodes the values.
-fn assemble(components: Components<'_>) -> Url {
-    let Components {
-        scheme,
-        username,
-        password,
-        host,
-        port,
-        path,
-        query,
-        fragment,
-    } = components;
-    let capacity = scheme.len()
-        + path.len()
-        + 32
-        + username.map_or(0, str::len)
-        + password.map_or(0, str::len)
-        + host.map_or(0, str::len)
-        + query.map_or(0, str::len)
-        + fragment.map_or(0, str::len);
-    let mut text = String::with_capacity(capacity);
-    text.push_str(scheme);
-    let scheme_end = text.len() as u32;
-    text.push(':');
-
-    let mut username_span = Span::NONE;
-    let mut password_span = Span::NONE;
-    let mut host_span = Span::NONE;
-    if let Some(host) = host {
-        text.push_str("//");
-        if username.unwrap_or("").is_empty() && password.unwrap_or("").is_empty() {
-            // The serializer leaves both markers out when both values are empty.
-        } else {
-            let start = text.len();
-            if let Some(user) = username {
-                text.push_str(user);
-            }
-            username_span = Span::new(start, text.len());
-            if let Some(secret) = password {
-                text.push(':');
-                let start = text.len();
-                text.push_str(secret);
-                password_span = Span::new(start, text.len());
-            }
-            text.push('@');
-        }
-        let start = text.len();
-        text.push_str(host);
-        host_span = Span::new(start, text.len());
-        if let Some(value) = port {
-            // Writing to a `String` cannot fail.
-            let _ = write!(text, ":{value}");
-        }
-    }
-
-    let start = text.len();
-    text.push_str(path);
-    let start = if host.is_none() {
-        path::protect_double_slash(&mut text, start)
-    } else {
-        start
-    };
-    let path_span = Span::new(start, text.len());
-    let query_span = query.map(|value| {
-        text.push('?');
-        let start = text.len();
-        text.push_str(value);
-        Span::new(start, text.len())
-    });
-    let fragment_span = fragment.map(|value| {
-        text.push('#');
-        let start = text.len();
-        text.push_str(value);
-        Span::new(start, text.len())
-    });
-
-    Url {
-        text,
-        scheme_end,
-        username: username_span,
-        password: password_span,
-        host: host_span,
-        port,
-        path: path_span,
-        query: query_span.unwrap_or(Span::NONE),
-        fragment: fragment_span.unwrap_or(Span::NONE),
     }
 }
