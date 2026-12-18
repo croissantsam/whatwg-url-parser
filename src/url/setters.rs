@@ -28,16 +28,16 @@ impl Url {
             return;
         }
         let port = remove_default_port(&scheme, self.port());
-        *self = assemble(
-            &scheme,
-            self.username(),
-            self.password(),
-            self.host(),
+        *self = assemble(Components {
+            scheme: &scheme,
+            username: self.username(),
+            password: self.password(),
+            host: self.host(),
             port,
-            self.path(),
-            self.query(),
-            self.fragment(),
-        );
+            path: self.path(),
+            query: self.query(),
+            fragment: self.fragment(),
+        });
     }
 
     /// Sets the username. A URL without a host, or a `file:` URL, keeps it.
@@ -56,16 +56,16 @@ impl Url {
         } else {
             Some(encoded)
         };
-        *self = assemble(
-            self.scheme(),
-            username.as_deref(),
-            self.password(),
-            self.host(),
-            self.port(),
-            self.path(),
-            self.query(),
-            self.fragment(),
-        );
+        *self = assemble(Components {
+            scheme: self.scheme(),
+            username: username.as_deref(),
+            password: self.password(),
+            host: self.host(),
+            port: self.port(),
+            path: self.path(),
+            query: self.query(),
+            fragment: self.fragment(),
+        });
     }
 
     /// Sets the password. A URL without a host, or a `file:` URL, keeps it.
@@ -84,16 +84,16 @@ impl Url {
         } else {
             Some(encoded)
         };
-        *self = assemble(
-            self.scheme(),
-            self.username(),
-            password.as_deref(),
-            self.host(),
-            self.port(),
-            self.path(),
-            self.query(),
-            self.fragment(),
-        );
+        *self = assemble(Components {
+            scheme: self.scheme(),
+            username: self.username(),
+            password: password.as_deref(),
+            host: self.host(),
+            port: self.port(),
+            path: self.path(),
+            query: self.query(),
+            fragment: self.fragment(),
+        });
     }
 
     /// Sets the host and, when the value has one, the port.
@@ -125,16 +125,16 @@ impl Url {
             Some(port) => remove_default_port(self.scheme(), Some(port)),
             None => self.port,
         };
-        *self = assemble(
-            self.scheme(),
-            self.username(),
-            self.password(),
-            Some(&host),
+        *self = assemble(Components {
+            scheme: self.scheme(),
+            username: self.username(),
+            password: self.password(),
+            host: Some(&host),
             port,
-            self.path(),
-            self.query(),
-            self.fragment(),
-        );
+            path: self.path(),
+            query: self.query(),
+            fragment: self.fragment(),
+        });
     }
 
     /// Sets the host and keeps the port.
@@ -157,16 +157,16 @@ impl Url {
         } else {
             host
         };
-        *self = assemble(
-            self.scheme(),
-            self.username(),
-            self.password(),
-            Some(&host),
-            self.port,
-            self.path(),
-            self.query(),
-            self.fragment(),
-        );
+        *self = assemble(Components {
+            scheme: self.scheme(),
+            username: self.username(),
+            password: self.password(),
+            host: Some(&host),
+            port: self.port,
+            path: self.path(),
+            query: self.query(),
+            fragment: self.fragment(),
+        });
     }
 
     /// Sets or clears the port. A non-number, or a number above 65535, keeps it.
@@ -185,16 +185,16 @@ impl Url {
             if self.port.is_none() {
                 return;
             }
-            *self = assemble(
-                self.scheme(),
-                self.username(),
-                self.password(),
-                self.host(),
-                None,
-                self.path(),
-                self.query(),
-                self.fragment(),
-            );
+            *self = assemble(Components {
+                scheme: self.scheme(),
+                username: self.username(),
+                password: self.password(),
+                host: self.host(),
+                port: None,
+                path: self.path(),
+                query: self.query(),
+                fragment: self.fragment(),
+            });
             return;
         }
         // A port reads its leading digits and ignores the rest.
@@ -209,16 +209,16 @@ impl Url {
         if port == self.port {
             return;
         }
-        *self = assemble(
-            self.scheme(),
-            self.username(),
-            self.password(),
-            self.host(),
+        *self = assemble(Components {
+            scheme: self.scheme(),
+            username: self.username(),
+            password: self.password(),
+            host: self.host(),
             port,
-            self.path(),
-            self.query(),
-            self.fragment(),
-        );
+            path: self.path(),
+            query: self.query(),
+            fragment: self.fragment(),
+        });
     }
 
     /// Sets the path. An opaque path, which has no host and no leading `/`,
@@ -247,16 +247,16 @@ impl Url {
         if encoded.is_empty() && (path_special || !self.host.is_some()) {
             encoded.push('/');
         }
-        *self = assemble(
-            self.scheme(),
-            self.username(),
-            self.password(),
-            self.host(),
-            self.port(),
-            &encoded,
-            self.query(),
-            self.fragment(),
-        );
+        *self = assemble(Components {
+            scheme: self.scheme(),
+            username: self.username(),
+            password: self.password(),
+            host: self.host(),
+            port: self.port(),
+            path: &encoded,
+            query: self.query(),
+            fragment: self.fragment(),
+        });
     }
 
     /// Sets or clears the query. A leading `?` is not part of the value.
@@ -268,16 +268,16 @@ impl Url {
             if !self.query.is_some() {
                 return;
             }
-            *self = assemble(
-                self.scheme(),
-                self.username(),
-                self.password(),
-                self.host(),
-                self.port(),
-                self.path(),
-                None,
-                self.fragment(),
-            );
+            *self = assemble(Components {
+                scheme: self.scheme(),
+                username: self.username(),
+                password: self.password(),
+                host: self.host(),
+                port: self.port(),
+                path: self.path(),
+                query: None,
+                fragment: self.fragment(),
+            });
             return;
         }
         let value = remove_tabs(value);
@@ -290,16 +290,16 @@ impl Url {
                 special: is_special_scheme(self.scheme()),
             },
         );
-        *self = assemble(
-            self.scheme(),
-            self.username(),
-            self.password(),
-            self.host(),
-            self.port(),
-            self.path(),
-            Some(&encoded),
-            self.fragment(),
-        );
+        *self = assemble(Components {
+            scheme: self.scheme(),
+            username: self.username(),
+            password: self.password(),
+            host: self.host(),
+            port: self.port(),
+            path: self.path(),
+            query: Some(&encoded),
+            fragment: self.fragment(),
+        });
     }
 
     /// Sets or clears the fragment. A leading `#` is not part of the value.
@@ -311,32 +311,32 @@ impl Url {
             if !self.fragment.is_some() {
                 return;
             }
-            *self = assemble(
-                self.scheme(),
-                self.username(),
-                self.password(),
-                self.host(),
-                self.port(),
-                self.path(),
-                self.query(),
-                None,
-            );
+            *self = assemble(Components {
+                scheme: self.scheme(),
+                username: self.username(),
+                password: self.password(),
+                host: self.host(),
+                port: self.port(),
+                path: self.path(),
+                query: self.query(),
+                fragment: None,
+            });
             return;
         }
         let value = remove_tabs(value);
         let value = value.strip_prefix('#').unwrap_or(&value);
         let mut encoded = String::new();
         percent::encode_into(&mut encoded, value, Set::Fragment);
-        *self = assemble(
-            self.scheme(),
-            self.username(),
-            self.password(),
-            self.host(),
-            self.port(),
-            self.path(),
-            self.query(),
-            Some(&encoded),
-        );
+        *self = assemble(Components {
+            scheme: self.scheme(),
+            username: self.username(),
+            password: self.password(),
+            host: self.host(),
+            port: self.port(),
+            path: self.path(),
+            query: self.query(),
+            fragment: Some(&encoded),
+        });
     }
 
     /// Parses a new absolute URL and replaces this one. An invalid value keeps
@@ -355,16 +355,16 @@ impl Url {
         if special || self.username.is_some() || self.password.is_some() || self.port.is_some() {
             return true;
         }
-        *self = assemble(
-            self.scheme(),
-            self.username(),
-            self.password(),
-            Some(""),
-            self.port,
-            self.path(),
-            self.query(),
-            self.fragment(),
-        );
+        *self = assemble(Components {
+            scheme: self.scheme(),
+            username: self.username(),
+            password: self.password(),
+            host: Some(""),
+            port: self.port,
+            path: self.path(),
+            query: self.query(),
+            fragment: self.fragment(),
+        });
         true
     }
 }
@@ -407,18 +407,40 @@ fn host_value(value: &str, special: bool) -> Cow<'_, str> {
     }
 }
 
-/// Builds a URL from normalized components. The caller encodes the values.
-#[allow(clippy::too_many_arguments)]
-fn assemble(
-    scheme: &str,
-    username: Option<&str>,
-    password: Option<&str>,
-    host: Option<&str>,
+/// The normalized components of a URL, before it is serialized.
+///
+/// The caller encodes the values.
+struct Components<'a> {
+    /// The scheme, without `:`.
+    scheme: &'a str,
+    /// The username, when the URL has one.
+    username: Option<&'a str>,
+    /// The password, when the URL has one.
+    password: Option<&'a str>,
+    /// The host, when the URL has one.
+    host: Option<&'a str>,
+    /// The port, when the URL has one.
     port: Option<u16>,
-    path: &str,
-    query: Option<&str>,
-    fragment: Option<&str>,
-) -> Url {
+    /// The path, already serialized.
+    path: &'a str,
+    /// The query, without `?`.
+    query: Option<&'a str>,
+    /// The fragment, without `#`.
+    fragment: Option<&'a str>,
+}
+
+/// Builds a URL from normalized components. The caller encodes the values.
+fn assemble(components: Components<'_>) -> Url {
+    let Components {
+        scheme,
+        username,
+        password,
+        host,
+        port,
+        path,
+        query,
+        fragment,
+    } = components;
     let capacity = scheme.len()
         + path.len()
         + 32
