@@ -154,6 +154,19 @@ cargo fmt --check
 cargo clippy --release -- -D warnings
 ```
 
+## Development and performance discipline
+
+- Prefer minimal changes that keep the public `Url` API stable between
+  releases.
+- Measure a parser or setter change with the benchmark (`mem`, `parts`,
+  `allocs`) and the `url/` suite before and after it.
+- Track passed, failed, skipped and timed-out cases separately; never count a
+  skipped case as passed.
+- Run the affected case before and after the change, the related file before a
+  commit, and the full suite in CI or nightly.
+- Never edit the copied case files; update the known-failure lists only for a
+  real change in behavior.
+
 ## Tests
 
 ```sh
