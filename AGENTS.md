@@ -187,7 +187,8 @@ uploading it:
 cargo publish --dry-run
 ```
 
-Publishing runs in CI, the same way as `html5lib-parser`:
+Publishing runs in CI, the same way as `html5lib-parser`. Agents work on
+`dev` and push there; the owner merges `dev` into `main`:
 
 - A push on `main` runs the Rust job, then `auto-release`. It takes the next
   patch version from crates.io, writes it in `Cargo.toml`, commits
